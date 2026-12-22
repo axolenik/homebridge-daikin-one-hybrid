@@ -22,7 +22,12 @@ export interface AutoCleanSettings {
 }
 
 export const AUTO_CLEAN_DEFAULTS: AutoCleanSettings = {
-  startLevel: 1, startMinutes: 20, stopMinutes: 20, minRunMinutes: 30, restHours: 3, maxPerDay: 3,
+  startLevel: 1,
+  startMinutes: 20,
+  stopMinutes: 20,
+  minRunMinutes: 30,
+  restHours: 3,
+  maxPerDay: 3,
 };
 
 /** What Auto remembers between readings (saved so a restart doesn't reset the limits). */
@@ -47,7 +52,12 @@ export interface AutoCleanInput {
 export type AutoCleanAction = { do: 'start' | 'stop' | 'none'; why: string };
 
 /** What a tap in Apple Home on One Clean should do. */
-export interface OneCleanTapResult { mode: 'auto' | 'manual'; armed: boolean; start: boolean; stop: boolean }
+export interface OneCleanTapResult {
+  mode: 'auto' | 'manual';
+  armed: boolean;
+  start: boolean;
+  stop: boolean;
+}
 
 /**
  * One Clean as an air purifier: Active is on/off, TargetAirPurifierState is Auto/Manual.
@@ -91,17 +101,31 @@ const MIN = 60_000;
 /** Update `st` with a new reading and say what to do. Mutates `st`. */
 export function autoCleanStep(st: AutoCleanState, inp: AutoCleanInput, cfg: AutoCleanSettings): AutoCleanAction {
   const { now, particlesLevel: lvl, running } = inp;
-  if (st.day !== localDay(now)) { st.day = localDay(now); st.starts = 0; }
+  if (st.day !== localDay(now)) {
+    st.day = localDay(now);
+    st.starts = 0;
+  }
 
   // Track cycle ends (Daikin stops by itself after its 3 hours, or someone turned it off).
   if (!running && st.wasRunning) st.lastEndAt = now;
   if (!running) st.autoStartedAt = undefined;
   st.wasRunning = running;
 
-  if (lvl === undefined) { st.badSince = undefined; st.cleanSince = undefined; return { do: 'none', why: 'no particle reading' }; }
-  if (lvl >= cfg.startLevel) { st.badSince ??= now; st.cleanSince = undefined; }
-  else if (lvl === 0) { st.cleanSince ??= now; st.badSince = undefined; }
-  else { st.badSince = undefined; st.cleanSince = undefined; } // in between: neither bad nor clean
+  if (lvl === undefined) {
+    st.badSince = undefined;
+    st.cleanSince = undefined;
+    return { do: 'none', why: 'no particle reading' };
+  }
+  if (lvl >= cfg.startLevel) {
+    st.badSince ??= now;
+    st.cleanSince = undefined;
+  } else if (lvl === 0) {
+    st.cleanSince ??= now;
+    st.badSince = undefined;
+  } else {
+    st.badSince = undefined;
+    st.cleanSince = undefined;
+  } // in between: neither bad nor clean
 
   if (!st.armed) return { do: 'none', why: 'Auto is off' };
 
@@ -115,7 +139,8 @@ export function autoCleanStep(st: AutoCleanState, inp: AutoCleanInput, cfg: Auto
   }
 
   if (st.badSince === undefined || now - st.badSince < cfg.startMinutes * MIN) return { do: 'none', why: 'air fine' };
-  if (st.lastEndAt !== undefined && now - st.lastEndAt < cfg.restHours * 60 * MIN) return { do: 'none', why: 'resting' };
+  if (st.lastEndAt !== undefined && now - st.lastEndAt < cfg.restHours * 60 * MIN)
+    return { do: 'none', why: 'resting' };
   if (st.starts >= cfg.maxPerDay) return { do: 'none', why: 'daily limit reached' };
   return { do: 'start', why: `particles bad for ${cfg.startMinutes} min` };
 }

@@ -1,29 +1,60 @@
 import { cleanNumber } from '../core/temperature.js';
 import { describeFault } from '../core/faultCodes.js';
-import { ActiveFault, AirQuality, CloudExtras, FaultRecord, SystemInfo, SystemUnit, ControlRequest, CoreState, Equipment, FanMode, FilterStatus, HumidityTarget, Mode, ServiceStatus } from '../core/types.js';
+import {
+  ActiveFault,
+  AirQuality,
+  CloudExtras,
+  FaultRecord,
+  SystemInfo,
+  SystemUnit,
+  ControlRequest,
+  CoreState,
+  Equipment,
+  FanMode,
+  FilterStatus,
+  HumidityTarget,
+  Mode,
+  ServiceStatus,
+} from '../core/types.js';
 
 type Json = Record<string, unknown>;
-const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : v === 1 ? true : v === 0 ? false : undefined);
+const bool = (v: unknown): boolean | undefined =>
+  typeof v === 'boolean' ? v : v === 1 ? true : v === 0 ? false : undefined;
 const t = (v: unknown) => cleanNumber(v, -60, 70);
 const pct = (v: unknown) => cleanNumber(v, 0, 100);
 // Unset text fields come back as spaces, dashes or 0xFF bytes: treat all of those as missing.
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() && !/^[-\s]+$/.test(v) && /^[\x20-\x7e]+$/.test(v.trim()) ? v.trim() : undefined);
+const str = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.trim() && !/^[-\s]+$/.test(v) && /^[\x20-\x7e]+$/.test(v.trim()) ? v.trim() : undefined;
 
 /** Which setpoints the thermostat is actually using (see API_NOTES A.3 "which setpoint to display"). */
+/** Daikin's geofencing Away is on: the thermostat follows hspAway/cspAway, not the Home set points. */
+export const awayActive = (d: Json): boolean => !!bool(d.geofencingAway);
+
 function activeSetpoints(d: Json): { heat?: number; cool?: number } {
   if (bool(d.geofencingAway)) return { heat: t(d.hspAway), cool: t(d.cspAway) };
-  if (bool(d.schedEnabled) === false) return { heat: t(d.hspHome) ?? t(d.hspActive), cool: t(d.cspHome) ?? t(d.cspActive) };
+  if (bool(d.schedEnabled) === false)
+    return { heat: t(d.hspHome) ?? t(d.hspActive), cool: t(d.cspHome) ?? t(d.cspActive) };
   return { heat: t(d.hspActive), cool: t(d.cspActive) };
+}
+
+/**
+ * Is this a Daikin ONE thermostat's data? Mini-splits and other devices on the same account have none of
+ * these fields (they use idu*, odu*, adpt* instead), as homebridge-daikin-oneplus also checks.
+ */
+export function isThermostatData(d: Json): boolean {
+  return ['mode', 'tempIndoor', 'hspActive', 'cspActive'].some((k) => d[k] !== undefined);
 }
 
 export function cloudToCore(d: Json, name: string): CoreState | undefined {
   const mode = cleanNumber(d.mode, 0, 6);
   const indoorTemp = t(d.tempIndoor);
   const sp = activeSetpoints(d);
-  if (mode === undefined || indoorTemp === undefined || sp.heat === undefined || sp.cool === undefined) return undefined;
+  if (mode === undefined || indoorTemp === undefined || sp.heat === undefined || sp.cool === undefined)
+    return undefined;
   const modes: Mode[] = [Mode.Off];
-  const canHeat = d.ctSystemCapHeat !== false;
-  const canCool = d.ctSystemCapCool !== false;
+  // Missing means capable (older data); false or 0 means not.
+  const canHeat = d.ctSystemCapHeat === undefined || d.ctSystemCapHeat === null || !!d.ctSystemCapHeat;
+  const canCool = d.ctSystemCapCool === undefined || d.ctSystemCapCool === null || !!d.ctSystemCapCool;
   if (canHeat) modes.push(Mode.Heat);
   if (canCool) modes.push(Mode.Cool);
   if (canHeat && canCool) modes.push(Mode.Auto);
@@ -41,7 +72,13 @@ export function cloudToCore(d: Json, name: string): CoreState | undefined {
     indoorHum: pct(d.humIndoor),
     heatSetpoint: sp.heat,
     coolSetpoint: sp.cool,
-    limits: { heatMin: spMin, heatMax: Math.min(spMax, 30), coolMin: Math.max(spMin, 12), coolMax: spMax },
+    // The equipment's own heat limit (32.2 °C = 90 °F on a ONE touch); 30 °C if not reported.
+    limits: {
+      heatMin: spMin,
+      heatMax: Math.min(spMax, t(d.EquipProtocolMaxHeatSetpoint) ?? 30),
+      coolMin: Math.max(spMin, 12),
+      coolMax: spMax,
+    },
     deadband: cleanNumber(d.tempDeltaMin, 0, 10) ?? 1.7,
     displayUnits: cleanNumber(d.units, 0, 1) === 1 ? 'C' : 'F',
   };
@@ -102,7 +139,8 @@ function humidity(d: Json): HumidityTarget | undefined {
   const dehum = cleanNumber(d.dehumSP, 0, 100);
   if (bool(d.ctSystemCapDehumidification) === true && dehum !== undefined) return { field: 'dehumSP', target: dehum };
   const hum = cleanNumber(d.humSP, 0, 100);
-  if ((cleanNumber(d.ctHumidifierConnection, 0, 254) ?? 0) > 0 && hum !== undefined) return { field: 'humSP', target: hum };
+  if ((cleanNumber(d.ctHumidifierConnection, 0, 254) ?? 0) > 0 && hum !== undefined)
+    return { field: 'humSP', target: hum };
   return undefined;
 }
 
@@ -119,7 +157,11 @@ function filter(d: Json): FilterStatus | undefined {
 function service(d: Json): ServiceStatus | undefined {
   const due = bool(d.alertServiceActive);
   if (due === undefined) return undefined;
-  return { due, daysUsed: cleanNumber(d.alertServiceDays, 0, 10000), daysLimit: cleanNumber(d.alertServiceDaysLimit, 1, 10000) };
+  return {
+    due,
+    daysUsed: cleanNumber(d.alertServiceDays, 0, 10000),
+    daysLimit: cleanNumber(d.alertServiceDaysLimit, 1, 10000),
+  };
 }
 
 function equipment(d: Json): Equipment | undefined {
@@ -134,13 +176,24 @@ function equipment(d: Json): Equipment | undefined {
 
 /** Unit-type fields, in the order a fault table lists them. 255 = not installed. */
 const UNIT_FIELDS: [prefix: string, name: string][] = [
-  ['Stat', 'Thermostat'], ['AH', 'Air handler'], ['IFC', 'Furnace'], ['Outdoor', 'Outdoor unit'], ['Coil', 'Indoor coil'],
+  ['Stat', 'Thermostat'],
+  ['AH', 'Air handler'],
+  ['IFC', 'Furnace'],
+  ['Outdoor', 'Outdoor unit'],
+  ['Coil', 'Indoor coil'],
 ];
 const FAULT_FIELDS: [prefix: string, name: string][] = [
-  ['Stat', 'Thermostat'], ['AH', 'Air handler'], ['IFC', 'Furnace'], ['Outdoor', 'Outdoor unit'], ['EEVCoil', 'Indoor coil'],
+  ['Stat', 'Thermostat'],
+  ['AH', 'Air handler'],
+  ['IFC', 'Furnace'],
+  ['Outdoor', 'Outdoor unit'],
+  ['EEVCoil', 'Indoor coil'],
 ];
 /** Daikin stores percentages as 0..200 (half-percent steps). */
-const halfPct = (v: unknown): number | undefined => { const n = cleanNumber(v, 0, 200); return n === undefined ? undefined : n / 2; };
+const halfPct = (v: unknown): number | undefined => {
+  const n = cleanNumber(v, 0, 200);
+  return n === undefined ? undefined : n / 2;
+};
 
 export function systemInfo(d: Json): SystemInfo | undefined {
   const units: SystemUnit[] = [];
@@ -165,7 +218,14 @@ export function systemInfo(d: Json): SystemInfo | undefined {
     if (at === undefined || code === undefined) continue;
     const unitId = cleanNumber(d[`fault${i}Equipment`], 1, 254);
     const unit = unitName(unitId);
-    faults.push({ at: at * 1000, code, unitId, unit, level: cleanNumber(d[`fault${i}Level`], 0, 254), info: describeFault(code, unit) });
+    faults.push({
+      at: at * 1000,
+      code,
+      unitId,
+      unit,
+      level: cleanNumber(d[`fault${i}Level`], 0, 254),
+      info: describeFault(code, unit),
+    });
   }
   faults.sort((a, b) => b.at - a.at);
 
@@ -182,7 +242,7 @@ export function systemInfo(d: Json): SystemInfo | undefined {
     heatPumpCoolDemand: halfPct(d.ctOutdoorCoolRequestedDemand),
     indoorHeatDemand: halfPct(d.ctAHHeatRequestedDemand) ?? halfPct(d.ctIFCHeatRequestedDemandPercent),
     indoorFanDemand: halfPct(d.ctAHFanCurrentDemandStatus) ?? halfPct(d.ctIFCFanRequestedDemandPercent),
-    outdoorUnitTemp: ouF === undefined ? undefined : Math.round((ouF / 10 - 32) * 5 / 9 * 10) / 10,
+    outdoorUnitTemp: ouF === undefined ? undefined : Math.round((((ouF / 10 - 32) * 5) / 9) * 10) / 10,
     quietActive: bool(d.quietModeActive),
     quietEnabled: bool(d.ctOutdoorQuietModeEnabled),
     quietSchedules: schedules.length ? schedules : undefined,

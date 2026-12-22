@@ -4,7 +4,7 @@ import { humidityPatch } from '../src/cloud/cloudMap.js';
 
 const live = { dehumSP: 55, humSP: 50, humDeltaMin: 10 };
 
-test('dehumidify target keeps Daikin\'s 10 % gap by moving the lower end down', () => {
+test("dehumidify target keeps Daikin's 10 % gap by moving the lower end down", () => {
   assert.deepEqual(humidityPatch('dehumSP', 55, live), { dehumSP: 55, humSP: 45 });
   assert.deepEqual(humidityPatch('dehumSP', 40, live), { dehumSP: 40, humSP: 30 });
 });
@@ -14,7 +14,7 @@ test('no change to the lower end when the gap is already wide enough', () => {
   assert.deepEqual(humidityPatch('dehumSP', 65, { humSP: 50, humDeltaMin: 10 }), { dehumSP: 65 });
 });
 
-test('values snap to 5 % steps inside the Daikin app\'s limits (dehumidify 30–75 %, humidify 25–70 %)', () => {
+test("values snap to 5 % steps inside the Daikin app's limits (dehumidify 30–75 %, humidify 25–70 %)", () => {
   assert.equal(humidityPatch('dehumSP', 62, live).dehumSP, 60);
   assert.equal(humidityPatch('dehumSP', 63, live).dehumSP, 65);
   assert.equal(humidityPatch('dehumSP', 75, live).dehumSP, 75);

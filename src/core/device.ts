@@ -1,11 +1,23 @@
 import { EventEmitter } from 'node:events';
 import { CloudError, CloudSession } from '../cloud/cloudClient.js';
-import { cloudToCore, cloudToExtras, controlToCloudPatch, humidityPatch } from '../cloud/cloudMap.js';
+import {
+  cloudToCore,
+  cloudToExtras,
+  controlToCloudPatch,
+  humidityPatch,
+  isThermostatData,
+  awayActive,
+} from '../cloud/cloudMap.js';
 import { LocalApiError, LocalClient, localInfoToCore } from '../local/localClient.js';
 import { resolveSetpoints } from './temperature.js';
 import { CloudExtras, ControlRequest, CoreState, DeviceSnapshot, Source } from './types.js';
 
-export interface DeviceLog { info(m: string): void; warn(m: string): void; error(m: string): void; debug(m: string): void }
+export interface DeviceLog {
+  info(m: string): void;
+  warn(m: string): void;
+  error(m: string): void;
+  debug(m: string): void;
+}
 
 export interface DeviceOptions {
   label: string;
@@ -20,7 +32,7 @@ export interface DeviceOptions {
 }
 
 const LOCAL_FAILS_BEFORE_DOWN = 3;
-const LOCAL_RETRY_MS = 30_000;
+const LOCAL_RETRY_MS = 10_000; // while the Local API is down, check it again this often (local only, free)
 const CLOUD_WRITE_STALE_MS = 15_000;
 const OUTAGE_CLOUD_POLL_MS = 60_000;
 /** After this long without any answer, Apple Home shows "No Response". */
@@ -42,6 +54,8 @@ export class ThermostatDevice extends EventEmitter {
   private localDown = false;
   private cloudWarned?: string;
   private beforeChange?: CoreState;
+  /** While a change is on its way, a routine read (older than the change) must not snap the tile back. */
+  private holdCoreUntil = 0;
   private ignoreCloudCoreUntil = 0;
   private timers: NodeJS.Timeout[] = [];
   private pending: ControlRequest = {};
@@ -60,10 +74,22 @@ export class ThermostatDevice extends EventEmitter {
     this.debounceMs = o.writeDebounceMs ?? 400;
   }
 
-  get label(): string { return this.o.label; }
-  get hasLocal(): boolean { return !!this.o.local; }
-  get hasCloud(): boolean { return !!this.o.cloud; }
-  get localHost(): string | undefined { return this.o.local?.host; }
+  get label(): string {
+    return this.o.label;
+  }
+  get hasLocal(): boolean {
+    return !!this.o.local;
+  }
+  get hasCloud(): boolean {
+    return !!this.o.cloud;
+  }
+  /** The Daikin cloud accepts changes (false on Daikin's new server, read-only for now). */
+  get cloudCanWrite(): boolean {
+    return !!this.o.cloud?.session.canWrite;
+  }
+  get localHost(): string | undefined {
+    return this.o.local?.host;
+  }
 
   /** Discovery found the thermostat (possibly at a new address). */
   setLocalHost(host: string, port = 80): void {
@@ -78,14 +104,19 @@ export class ThermostatDevice extends EventEmitter {
 
   /** Add a local connection later (e.g. discovered after start-up). */
   attachLocal(client: LocalClient): void {
-    if (this.o.local) { this.setLocalHost(client.host, client.port); return; }
+    if (this.o.local) {
+      this.setLocalHost(client.host, client.port);
+      return;
+    }
     this.o.local = client;
     this.o.log.info(`${this.label}: local connection added (${client.host})`);
     if (this.started) {
       void this.pollLocal();
-      this.timers.push(setInterval(() => {
-        if (!this.localDown || Date.now() - this.lastLocalAttempt >= LOCAL_RETRY_MS) void this.pollLocal();
-      }, this.localPollMs));
+      this.timers.push(
+        setInterval(() => {
+          if (localRetryDue(this.localDown, this.lastLocalAttempt, Date.now())) void this.pollLocal();
+        }, this.localPollMs),
+      );
     }
   }
 
@@ -105,10 +136,13 @@ export class ThermostatDevice extends EventEmitter {
   private lastCloudPoll = 0;
   private startCloudTimer(): void {
     void this.pollCloud();
-    this.timers.push(setInterval(() => {
-      const fast = !!this.o.local && this.localDown;
-      if (Date.now() - this.lastCloudPoll >= (fast ? OUTAGE_CLOUD_POLL_MS : this.cloudPollMs) - 1000) void this.pollCloud();
-    }, OUTAGE_CLOUD_POLL_MS));
+    this.timers.push(
+      setInterval(() => {
+        const fast = !!this.o.local && this.localDown;
+        if (Date.now() - this.lastCloudPoll >= (fast ? OUTAGE_CLOUD_POLL_MS : this.cloudPollMs) - 1000)
+          void this.pollCloud();
+      }, OUTAGE_CLOUD_POLL_MS),
+    );
   }
 
   private started = false;
@@ -117,9 +151,11 @@ export class ThermostatDevice extends EventEmitter {
     this.started = true;
     if (this.o.local) {
       void this.pollLocal();
-      this.timers.push(setInterval(() => {
-        if (!this.localDown || Date.now() - this.lastLocalAttempt >= LOCAL_RETRY_MS) void this.pollLocal();
-      }, this.localPollMs));
+      this.timers.push(
+        setInterval(() => {
+          if (localRetryDue(this.localDown, this.lastLocalAttempt, Date.now())) void this.pollLocal();
+        }, this.localPollMs),
+      );
     }
     if (this.o.cloud) this.startCloudTimer();
   }
@@ -141,12 +177,15 @@ export class ThermostatDevice extends EventEmitter {
       this.localFails = 0;
       this.localDown = false;
     } catch (e) {
+      if (e instanceof LocalApiError && e.busy) return; // answered, just busy: not a lost connection
       this.localFails++;
       this.o.log.debug(`${this.label}: local read failed: ${(e as Error).message}`);
       if (!this.localDown && this.localFails >= LOCAL_FAILS_BEFORE_DOWN) {
         this.localDown = true;
-        this.o.log.warn(`${this.label}: local connection lost (${(e as Error).message}).` +
-          (this.o.cloud ? ' Using the Daikin cloud until it is back.' : ''));
+        this.o.log.warn(
+          `${this.label}: local connection lost (${(e as Error).message}).` +
+            (this.o.cloud ? ' Using the Daikin cloud until it is back.' : ''),
+        );
         this.o.onLocalLost?.();
       } else if (this.localDown) {
         this.o.onLocalLost?.(); // keep looking for it (the thermostat may have a new address)
@@ -161,10 +200,17 @@ export class ThermostatDevice extends EventEmitter {
     this.lastCloudPoll = Date.now();
     try {
       this.cloudRaw = await c.session.data(c.deviceId);
+      if (!isThermostatData(this.cloudRaw)) {
+        this.emit('unsupported');
+        return;
+      }
       this.snap.extras = cloudToExtras(this.cloudRaw);
       this.snap.extrasUpdatedAt = Date.now();
       if (Date.now() >= this.ignoreCloudCoreUntil) this.cloudCore = cloudToCore(this.cloudRaw, c.name);
-      if (!this.snap.cloudOk) this.o.log.info(`${this.label}: Daikin cloud connected${c.session.activeHost === 'skyport' ? ' (new Skyport server, read-only for now)' : ''}.`);
+      if (!this.snap.cloudOk)
+        this.o.log.info(
+          `${this.label}: Daikin cloud connected${c.session.activeHost === 'skyport' ? ' (new Skyport server, read-only for now)' : ''}.`,
+        );
       this.snap.cloudOk = true;
       this.cloudWarned = undefined;
     } catch (e) {
@@ -172,8 +218,10 @@ export class ThermostatDevice extends EventEmitter {
       const kind = e instanceof CloudError ? e.kind : 'other';
       if (this.snap.cloudOk || this.cloudWarned !== kind) {
         this.cloudWarned = kind;
-        this.o.log.warn(`${this.label}: Daikin cloud unavailable: ${(e as Error).message}` +
-          (this.snap.extrasUpdatedAt ? ' Keeping the last cloud values.' : ''));
+        this.o.log.warn(
+          `${this.label}: Daikin cloud unavailable: ${(e as Error).message}` +
+            (this.snap.extrasUpdatedAt ? ' Keeping the last cloud values.' : ''),
+        );
       }
       this.snap.cloudOk = false;
     }
@@ -182,9 +230,13 @@ export class ThermostatDevice extends EventEmitter {
 
   /** Local values are used while fresh; otherwise the cloud's. */
   private publish(): void {
-    const localFresh = !!this.localCore && !this.localDown && Date.now() - this.localCoreAt < Math.max(3 * this.localPollMs, 45_000);
+    const localFresh =
+      !!this.localCore && !this.localDown && Date.now() - this.localCoreAt < Math.max(3 * this.localPollMs, 45_000);
     this.snap.localOk = localFresh;
-    if (localFresh) {
+    const next = localFresh ? 'local' : this.cloudCore && this.snap.cloudOk ? 'cloud' : undefined;
+    if (Date.now() < this.holdCoreUntil && next === this.snap.coreSource) {
+      // keep the value being sent; a switch of connection still goes through
+    } else if (localFresh) {
       this.snap.core = this.localCore;
       this.snap.coreSource = 'local';
       this.snap.coreUpdatedAt = this.localCoreAt;
@@ -222,16 +274,35 @@ export class ThermostatDevice extends EventEmitter {
   control(req: ControlRequest): Promise<void> {
     const core = this.snap.core;
     if (!core) return Promise.reject(new Error('thermostat not available yet'));
-    if (!this.pendingTimer) this.beforeChange = core;
+    if (!this.pendingTimer && !this.writing) this.beforeChange = core;
     Object.assign(this.pending, stripUndefined(req));
     this.snap.core = { ...core, ...optimistic(core, this.pending) };
+    this.holdCoreUntil = Date.now() + this.debounceMs + 8000;
     this.notify();
-    if (this.pendingTimer) clearTimeout(this.pendingTimer);
-    this.pendingTimer = setTimeout(() => void this.flush(), this.debounceMs);
+    // While a change is on its way, later taps only update what is sent next: one change, the last choice.
+    if (!this.writing) {
+      if (this.pendingTimer) clearTimeout(this.pendingTimer);
+      this.pendingTimer = setTimeout(() => void this.flush(), this.debounceMs);
+    }
     return new Promise((resolve, reject) => this.pendingWaiters.push({ resolve, reject }));
   }
 
+  private writing = false;
   private async flush(): Promise<void> {
+    this.writing = true;
+    try {
+      // Wait until the thermostat accepts a change, so taps made meanwhile are all in this one change.
+      const local = this.o.local;
+      if (local && !this.localDown && local.waitMs > 0) await new Promise((r) => setTimeout(r, local.waitMs));
+      await this.flushOnce();
+    } finally {
+      this.writing = false;
+      if (this.pendingWaiters.length && !this.pendingTimer)
+        this.pendingTimer = setTimeout(() => void this.flush(), this.debounceMs);
+    }
+  }
+
+  private async flushOnce(): Promise<void> {
     const req = this.pending;
     const waiters = this.pendingWaiters;
     this.pending = {};
@@ -244,7 +315,11 @@ export class ThermostatDevice extends EventEmitter {
       this.o.log.error(`${this.label}: change failed: ${(e as Error).message}`);
       waiters.forEach((w) => w.reject(e as Error));
       // Put the tile back to what the thermostat really has, then re-check.
-      if (this.beforeChange) { this.snap.core = this.beforeChange; this.notify(); }
+      this.holdCoreUntil = 0;
+      if (this.beforeChange) {
+        this.snap.core = this.beforeChange;
+        this.notify();
+      }
       void this.pollLocal();
     }
   }
@@ -252,36 +327,74 @@ export class ThermostatDevice extends EventEmitter {
   private async write(req: ControlRequest): Promise<void> {
     const base = this.localCore && !this.localDown ? this.localCore : (this.cloudCore ?? this.snap.core)!;
     const mode = req.mode ?? base.mode;
-    const changed = req.heatSetpoint !== undefined && req.coolSetpoint === undefined ? 'heat'
-      : req.coolSetpoint !== undefined && req.heatSetpoint === undefined ? 'cool' : 'both';
+    const changed =
+      req.heatSetpoint !== undefined && req.coolSetpoint === undefined
+        ? 'heat'
+        : req.coolSetpoint !== undefined && req.heatSetpoint === undefined
+          ? 'cool'
+          : 'both';
     const sp = resolveSetpoints(
       { heat: req.heatSetpoint ?? base.heatSetpoint, cool: req.coolSetpoint ?? base.coolSetpoint },
-      base.limits, base.deadband, mode, changed,
+      base.limits,
+      base.deadband,
+      mode,
+      changed,
     );
     if (!base.availableModes.includes(mode)) throw new Error(`mode ${mode} is not available on this system`);
 
     const local = this.o.local;
     if (local && !this.localDown) {
       try {
-        await local.control({ mode, heatSetpoint: sp.heat, coolSetpoint: sp.cool, fan: req.fan });
-        this.o.log.debug(`${this.label}: local write ok (mode ${mode}, heat ${sp.heat}, cool ${sp.cool}${req.fan !== undefined ? `, fan ${req.fan}` : ''})`);
-        setTimeout(() => void this.pollLocal(), 1600); // confirm what the thermostat accepted
+        const send = () => local.control({ mode, heatSetpoint: sp.heat, coolSetpoint: sp.cool, fan: req.fan });
+        try {
+          await send();
+        } catch (e) {
+          // "Busy" is not "down": the client waits LOCAL_BUSY_WAIT_MS, then the thermostat accepts it.
+          if (!(e instanceof LocalApiError && e.busy)) throw e;
+          this.o.log.debug(`${this.label}: thermostat busy, retrying locally`);
+          await send();
+        }
+        this.o.log.debug(
+          `${this.label}: local write ok (mode ${mode}, heat ${sp.heat}, cool ${sp.cool}${req.fan !== undefined ? `, fan ${req.fan}` : ''})`,
+        );
+        setTimeout(() => {
+          this.holdCoreUntil = 0;
+          void this.pollLocal(); // confirm what the thermostat accepted
+        }, 1600);
         return;
       } catch (e) {
         // A refusal (bad value) must not be retried via the cloud; a network problem may be.
         if (e instanceof LocalApiError && !e.transient) throw e;
         if (!this.o.cloud?.session.canWrite) throw e;
-        this.o.log.warn(`${this.label}: local write failed (${(e as Error).message}); sending through the Daikin cloud`);
+        this.o.log.warn(
+          `${this.label}: local write failed (${(e as Error).message}); sending through the Daikin cloud`,
+        );
       }
     }
     const c = this.o.cloud;
     if (!c) throw new Error('thermostat is not reachable on the local network');
-    if (!c.session.canWrite) throw new Error('cloud control is not available on this Daikin server yet; local connection needed');
-    const patch = controlToCloudPatch({ mode: req.mode, heatSetpoint: sp.heat, coolSetpoint: sp.cool, fan: req.fan }, this.cloudRaw);
+    if (!c.session.canWrite)
+      throw new Error('cloud control is not available on this Daikin server yet; local connection needed');
+    const patch = controlToCloudPatch(
+      { mode: req.mode, heatSetpoint: sp.heat, coolSetpoint: sp.cool, fan: req.fan },
+      this.cloudRaw,
+    );
     await c.session.write(c.deviceId, patch);
+    if ((patch.hspHome !== undefined || patch.cspHome !== undefined) && awayActive(this.cloudRaw))
+      this.o.log.warn(
+        `${this.label}: Daikin Away is on (geofencing), so the thermostat keeps its Away temperatures. ` +
+          'The new temperature was saved as the Home temperature and applies when Away ends.',
+      );
     Object.assign(this.cloudRaw, patch);
+    this.holdCoreUntil = 0;
     this.ignoreCloudCoreUntil = Date.now() + CLOUD_WRITE_STALE_MS;
-    this.cloudCore = { ...(this.cloudCore ?? base), mode, heatSetpoint: sp.heat, coolSetpoint: sp.cool, ...(req.fan !== undefined ? { fan: req.fan } : {}) };
+    this.cloudCore = {
+      ...(this.cloudCore ?? base),
+      mode,
+      heatSetpoint: sp.heat,
+      coolSetpoint: sp.cool,
+      ...(req.fan !== undefined ? { fan: req.fan } : {}),
+    };
     setTimeout(() => void this.pollCloud(), CLOUD_WRITE_STALE_MS + 1000);
   }
 
@@ -302,7 +415,9 @@ export class ThermostatDevice extends EventEmitter {
       void this.pollCloud().then(() => {
         const now = this.snap.extras.filter;
         if (now?.daysUsed !== undefined && now.daysUsed > 1) {
-          this.o.log.warn(`${this.o.label}: the thermostat did not take the filter reset (still ${now.daysUsed} days). Use the Daikin app: Settings → reminders → media filter → restart timer.`);
+          this.o.log.warn(
+            `${this.o.label}: the thermostat did not take the filter reset (still ${now.daysUsed} days). Use the Daikin app: Settings → reminders → media filter → restart timer.`,
+          );
         }
       });
     }, CLOUD_WRITE_STALE_MS + 1000);
@@ -317,7 +432,12 @@ export class ThermostatDevice extends EventEmitter {
     let done = false;
     // Local API first (Daikin documents setpointDelta on POST /settings), the cloud as fallback.
     if (this.o.local && this.snap.localOk) {
-      try { await this.o.local.setSetpointDelta(c); done = true; } catch (e) { this.o.log.debug(`${this.label}: local gap write failed: ${(e as Error).message}`); }
+      try {
+        await this.o.local.setSetpointDelta(c);
+        done = true;
+      } catch (e) {
+        this.o.log.debug(`${this.label}: local gap write failed: ${(e as Error).message}`);
+      }
     }
     if (!done) {
       if (!cloud) throw new Error('needs the Local API or a Daikin cloud login');
@@ -325,7 +445,7 @@ export class ThermostatDevice extends EventEmitter {
       await cloud.session.write(cloud.deviceId, { tempDeltaMin: c });
     }
     for (const core of [this.localCore, this.cloudCore, this.snap.core]) if (core) core.deadband = c;
-    this.o.log.info(`${this.label}: minimum Auto gap set to ${Math.round(c * 9 / 5)}°F (${c} °C).`);
+    this.o.log.info(`${this.label}: minimum Auto gap set to ${Math.round((c * 9) / 5)}°F (${c} °C).`);
     this.notify();
   }
 
@@ -340,20 +460,26 @@ export class ThermostatDevice extends EventEmitter {
     let patch: Record<string, unknown>;
     let next: Partial<CloudExtras>;
     switch (field) {
-      case 'oneClean': patch = { oneCleanFanActive: !!v }; next = { oneCleanActive: !!v }; break;
+      case 'oneClean':
+        patch = { oneCleanFanActive: !!v };
+        next = { oneCleanActive: !!v };
+        break;
       case 'fanSpeed': {
         const sp = Math.max(0, Math.min(2, Math.round(Number(v))));
-        patch = { fanCirculateSpeed: sp }; next = { fanSpeed: sp }; break;
+        patch = { fanCirculateSpeed: sp };
+        next = { fanSpeed: sp };
+        break;
       }
       case 'humidity': {
         if (!x.humidity) throw new Error('this system has no humidity control');
         patch = humidityPatch(x.humidity.field, Number(v), this.cloudRaw);
-        next = { humidity: { ...x.humidity, target: patch[x.humidity.field] as number } }; break;
+        next = { humidity: { ...x.humidity, target: patch[x.humidity.field] as number } };
+        break;
       }
     }
     await c.session.write(c.deviceId, patch);
     Object.assign(this.cloudRaw, patch);
-    this.snap.extras = { ...this.snap.extras, ...next } as CloudExtras;
+    this.snap.extras = { ...this.snap.extras, ...next };
     this.notify();
     setTimeout(() => void this.pollCloud(), CLOUD_WRITE_STALE_MS + 1000);
   }
@@ -365,9 +491,19 @@ function optimistic(core: CoreState, p: ControlRequest): Partial<CoreState> {
   if (p.fan !== undefined) out.fan = p.fan;
   const mode = p.mode ?? core.mode;
   if (p.heatSetpoint !== undefined || p.coolSetpoint !== undefined) {
-    const changed = p.heatSetpoint !== undefined && p.coolSetpoint === undefined ? 'heat'
-      : p.coolSetpoint !== undefined && p.heatSetpoint === undefined ? 'cool' : 'both';
-    const sp = resolveSetpoints({ heat: p.heatSetpoint ?? core.heatSetpoint, cool: p.coolSetpoint ?? core.coolSetpoint }, core.limits, core.deadband, mode, changed);
+    const changed =
+      p.heatSetpoint !== undefined && p.coolSetpoint === undefined
+        ? 'heat'
+        : p.coolSetpoint !== undefined && p.heatSetpoint === undefined
+          ? 'cool'
+          : 'both';
+    const sp = resolveSetpoints(
+      { heat: p.heatSetpoint ?? core.heatSetpoint, cool: p.coolSetpoint ?? core.coolSetpoint },
+      core.limits,
+      core.deadband,
+      mode,
+      changed,
+    );
     out.heatSetpoint = sp.heat;
     out.coolSetpoint = sp.cool;
   }
@@ -377,3 +513,7 @@ function optimistic(core: CoreState, p: ControlRequest): Partial<CoreState> {
 const stripUndefined = <T extends object>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
+/** Read the Local API on this timer tick? Always while it works; while it is down, every LOCAL_RETRY_MS. */
+export function localRetryDue(down: boolean, lastAttempt: number, now: number): boolean {
+  return !down || now - lastAttempt >= LOCAL_RETRY_MS - 1000;
+}

@@ -20,9 +20,16 @@ export const normaliseMac = (mac: string | undefined): string | undefined => {
 };
 
 /** True for a Daikin ONE Local API announcement: _http._tcp with TXT brand=DK and api_ver. */
-export function parseService(s: Pick<Service, 'name' | 'host' | 'port' | 'addresses' | 'txt'>): FoundThermostat | undefined {
+export function parseService(
+  s: Pick<Service, 'name' | 'host' | 'port' | 'addresses' | 'txt'>,
+): FoundThermostat | undefined {
   const txt = (s.txt ?? {}) as Record<string, unknown>;
-  const str = (k: string): string | undefined => (txt[k] === undefined ? undefined : String(txt[k]));
+  const str = (k: string): string | undefined =>
+    typeof txt[k] === 'string' || typeof txt[k] === 'number'
+      ? String(txt[k])
+      : Buffer.isBuffer(txt[k])
+        ? txt[k].toString()
+        : undefined;
   const isDaikin = (str('brand') ?? '').toUpperCase() === 'DK' || /^daikinone-thermostat-/i.test(s.host ?? '');
   if (!isDaikin || str('api_ver') === undefined) return undefined;
   const v4 = (s.addresses ?? []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));

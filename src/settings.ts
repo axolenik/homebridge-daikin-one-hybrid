@@ -16,6 +16,8 @@ export interface HybridConfig {
   password?: string;
   discovery?: boolean; // default true
   devices?: ManualDevice[];
+  /** Thermostats to leave out of Apple Home: name, IP address or MAC address. */
+  ignore?: string[];
   localPollSeconds?: number; // default 10
   /** Minimum heat/cool gap in Auto, °F (3, 4 or 5). Unset: leave the thermostat's own setting. */
   autoGapF?: number;
@@ -34,6 +36,13 @@ export interface HybridConfig {
     cloudNoResponse?: boolean; // default false: Apple Home marks the WHOLE grouped thermostat "No Response" if any item fails
   };
   /** One Clean Auto rules (see core/autoClean.ts for defaults). */
-  oneCleanAuto?: { startLevel?: number; startMinutes?: number; stopMinutes?: number; minRunMinutes?: number; restHours?: number; maxPerDay?: number };
+  oneCleanAuto?: {
+    startLevel?: number;
+    startMinutes?: number;
+    stopMinutes?: number;
+    minRunMinutes?: number;
+    restHours?: number;
+    maxPerDay?: number;
+  };
   debug?: boolean;
 }

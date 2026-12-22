@@ -1,11 +1,25 @@
 import type { FaultInfo } from './faultCodes.js';
 /** Thermostat modes, shared by the Local API v1 and the Skyport cloud. */
-export const enum Mode { Off = 0, Heat = 1, Cool = 2, Auto = 3, EmergencyHeat = 4, Fan = 5, Dry = 6 }
+export const enum Mode {
+  Off = 0,
+  Heat = 1,
+  Cool = 2,
+  Auto = 3,
+  EmergencyHeat = 4,
+  Fan = 5,
+  Dry = 6,
+}
 
 /** Official `state` (local) / `equipmentStatus` (cloud) codes. */
 export const enum Running {
-  Cooling = 1, Dehumidifying = 2, Heating = 3, Fan = 4, Idle = 5,
-  WaitingCool = 6, WaitingHeat = 7, AuxHeat = 8,
+  Cooling = 1,
+  Dehumidifying = 2,
+  Heating = 3,
+  Fan = 4,
+  Idle = 5,
+  WaitingCool = 6,
+  WaitingHeat = 7,
+  AuxHeat = 8,
 }
 
 /** 0 auto, 1 always on, 2 circulate on schedule. */
@@ -13,7 +27,12 @@ export type FanMode = 0 | 1 | 2;
 
 export type Source = 'local' | 'cloud';
 
-export interface Limits { heatMin: number; heatMax: number; coolMin: number; coolMax: number }
+export interface Limits {
+  heatMin: number;
+  heatMax: number;
+  coolMin: number;
+  coolMax: number;
+}
 
 /** Core thermostat values: available from the Local API and the cloud. */
 export interface CoreState {
@@ -79,13 +98,28 @@ export interface Equipment {
 }
 
 /** A unit the system reports (from the ct*UnitType fields). `id` is the number Daikin's fault list uses. */
-export interface SystemUnit { id: number; name: string }
+export interface SystemUnit {
+  id: number;
+  name: string;
+}
 
 /** A fault the system reports right now (ct*CriticalFault / ct*MinorFault; 0 = none, 255 = unit not present). */
-export interface ActiveFault { unit: string; level: 'critical' | 'minor'; code: number; info?: FaultInfo }
+export interface ActiveFault {
+  unit: string;
+  level: 'critical' | 'minor';
+  code: number;
+  info?: FaultInfo;
+}
 
 /** One entry of Daikin's stored fault list (fault1..25), with Daikin's description when its table lists the code. */
-export interface FaultRecord { at: number; code: number; unitId?: number; unit?: string; level?: number; info?: FaultInfo }
+export interface FaultRecord {
+  at: number;
+  code: number;
+  unitId?: number;
+  unit?: string;
+  level?: number;
+  info?: FaultInfo;
+}
 
 /**
  * Read-only system details from the Daikin cloud, limited to fields whose meaning is verified

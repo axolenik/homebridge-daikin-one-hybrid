@@ -14,12 +14,15 @@ test('store keeps fault memory across restarts, private file', () => {
 
 test('data from the removed "its own device" option is cleaned up, the rest kept', () => {
   const dir = mkdtempSync(join(tmpdir(), 'dh-store-'));
-  writeFileSync(join(dir, STORE_FILE), JSON.stringify({
-    devices: { u1: { uuid: 'u1', name: 'Main Room', ctx: {} } },
-    pairing: { u1: { name: 'Main Room', setupURI: 'X-HM://x', paired: true } },
-    status: { u1: { name: 'Main Room', updatedAt: 1, local: true, cloud: true } },
-    faultSeen: { u1: 5 },
-  }));
+  writeFileSync(
+    join(dir, STORE_FILE),
+    JSON.stringify({
+      devices: { u1: { uuid: 'u1', name: 'Main Room', ctx: {} } },
+      pairing: { u1: { name: 'Main Room', setupURI: 'X-HM://x', paired: true } },
+      status: { u1: { name: 'Main Room', updatedAt: 1, local: true, cloud: true } },
+      faultSeen: { u1: 5 },
+    }),
+  );
   new DeviceStore(dir).clearPairing();
   const d = DeviceStore.read(join(dir, STORE_FILE));
   assert.equal(d.pairing, undefined);

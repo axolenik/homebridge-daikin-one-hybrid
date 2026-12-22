@@ -5,10 +5,12 @@ import { featuresFrom } from '../src/platform.js';
 
 // Real values from the thermostat (2026-12-22). Unset text fields come back padded or as 0xFF bytes.
 const live = {
-  alertServiceActive: true, alertServiceDays: 679, alertServiceDaysLimit: 372,
+  alertServiceActive: true,
+  alertServiceDays: 679,
+  alertServiceDaysLimit: 372,
   schedEnabled: false,
   ctOutdoorModelNoCharacter1_15: 'DZ6VSA2410     ',
-  ctOutdoorSerialNoCharacter1_15: '2212247048     ',
+  ctOutdoorSerialNoCharacter1_15: '1234567890     ',
   ctAHModelNoCharacter1_15: 'DFVE24BP1400AA ',
   ctIFCModelNoCharacter1_15: '\u00ff'.repeat(15),
   ctCoilSerialNoCharacter1_15: '\u00ff'.repeat(15),
@@ -20,19 +22,35 @@ test('service reminder matches the Daikin app', () => {
 
 test('equipment models are read, padding and 0xFF placeholders dropped', () => {
   assert.deepEqual(cloudToExtras(live).equipment, {
-    outdoorModel: 'DZ6VSA2410', outdoorSerial: '2212247048', indoorModel: 'DFVE24BP1400AA', indoorSerial: undefined,
+    outdoorModel: 'DZ6VSA2410',
+    outdoorSerial: '1234567890',
+    indoorModel: 'DFVE24BP1400AA',
+    indoorSerial: undefined,
   });
   assert.equal(cloudToExtras({ ctIFCModelNoCharacter1_15: '\u00ff'.repeat(15) }).equipment, undefined);
 });
 
 test('circulate speed and indoor particle/chemical levels are read', () => {
-  const x = cloudToExtras({ fanCirculateSpeed: 2, aqIndoorAvailable: true, aqIndoorLevel: 1, aqIndoorParticlesLevel: 1, aqIndoorParticlesValue: 200, aqIndoorVOCLevel: 2, aqIndoorVOCValue: 300 });
+  const x = cloudToExtras({
+    fanCirculateSpeed: 2,
+    aqIndoorAvailable: true,
+    aqIndoorLevel: 1,
+    aqIndoorParticlesLevel: 1,
+    aqIndoorParticlesValue: 200,
+    aqIndoorVOCLevel: 2,
+    aqIndoorVOCValue: 300,
+  });
   assert.equal(x.fanSpeed, 2);
-  assert.deepEqual([x.aqIndoor?.particlesLevel, x.aqIndoor?.particles, x.aqIndoor?.vocLevel, x.aqIndoor?.voc], [1, 200, 2, 300]);
+  assert.deepEqual(
+    [x.aqIndoor?.particlesLevel, x.aqIndoor?.particles, x.aqIndoor?.vocLevel, x.aqIndoor?.voc],
+    [1, 200, 2, 300],
+  );
 });
 
 test('feature defaults: everything on except No Response on cloud items, state sensors and separate tiles; user choices kept', () => {
-  const { cloudNoResponse, stateSensors, separateTiles, filterResetSwitch, ...rest } = featuresFrom({ platform: 'DaikinOneHybrid' } as never);
+  const { cloudNoResponse, stateSensors, separateTiles, filterResetSwitch, ...rest } = featuresFrom({
+    platform: 'DaikinOneHybrid',
+  } as never);
   assert.equal(cloudNoResponse, false); // Apple Home would mark the whole grouped thermostat "No Response"
   assert.equal(stateSensors, false); // opt-in: keeps the tile tidy
   assert.equal(separateTiles, false); // opt-in: switching makes new accessories in Apple Home
@@ -48,11 +66,14 @@ import { Mode as M2 } from '../src/core/types.js';
 const gapBase = { limits: { heatMin: 10, heatMax: 32, coolMin: 15.5, coolMax: 37 }, deadband: 1.7, displayUnits: 'F' };
 test('Auto 75–80 °F, 3 °F gap: heat dial stops at 77, cool at 78 (no jump)', () => {
   const r = autoRanges({ ...gapBase, mode: M2.Auto, heatSetpoint: 23.9, coolSetpoint: 26.7 } as never);
-  assert.equal(Math.round(r.heatMax * 9 / 5 + 32), 77);
-  assert.equal(Math.round(r.coolMin * 9 / 5 + 32), 78);
+  assert.equal(Math.round((r.heatMax * 9) / 5 + 32), 77);
+  assert.equal(Math.round((r.coolMin * 9) / 5 + 32), 78);
 });
 test('outside Auto the dials use the device limits', () => {
-  assert.deepEqual(autoRanges({ ...gapBase, mode: M2.Cool, heatSetpoint: 23.9, coolSetpoint: 26.7 } as never), { heatMax: 32, coolMin: 15.5 });
+  assert.deepEqual(autoRanges({ ...gapBase, mode: M2.Cool, heatSetpoint: 23.9, coolSetpoint: 26.7 } as never), {
+    heatMax: 32,
+    coolMin: 15.5,
+  });
 });
 
 import { percentFromSpeed, speedFromPercent } from '../src/accessory/thermostatAccessory.js';
@@ -61,7 +82,14 @@ test('circulate speed ↔ slider', () => {
   assert.deepEqual([1, 33, 34, 50, 67, 80, 90, 100].map(speedFromPercent), [0, 0, 0, 1, 1, 1, 2, 2]);
 });
 
-import { AUTO_CLEAN_DEFAULTS as AD, AutoCleanState, autoCleanStep, markAutoStarted, oneCleanTap, settingsFrom } from '../src/core/autoClean.js';
+import {
+  AUTO_CLEAN_DEFAULTS as AD,
+  AutoCleanState,
+  autoCleanStep,
+  markAutoStarted,
+  oneCleanTap,
+  settingsFrom,
+} from '../src/core/autoClean.js';
 const MIN = 60_000;
 const T0 = new Date(2026, 11, 22, 18, 0).getTime();
 function feed(st: AutoCleanState, minutes: number[], lvl: number, running: boolean) {
@@ -122,25 +150,62 @@ test('history summary: bad stretches and One Clean runs', () => {
 // Values below are copied from a live ONE touch system (heat pump + air handler), Dec 2026.
 test('system info: units, demand, outdoor unit sensor, quiet mode, faults', () => {
   const x = cloudToExtras({
-    ctStatUnitType: 1, ctAHUnitType: 4, ctIFCUnitType: 255, ctOutdoorUnitType: 6, ctCoilUnitType: 255,
-    ctOutdoorHeatRequestedDemand: 50, ctOutdoorCoolRequestedDemand: 0, ctAHHeatRequestedDemand: 0, ctIFCFanRequestedDemandPercent: 255,
-    ctOutdoorAirTemperature: 621, quietModeActive: 1, ctOutdoorQuietModeEnabled: 1,
-    quietModeSched1Name: 'night time', quietModeSched1Enabled: true, quietModeSched2Name: 'day time', quietModeSched2Enabled: true,
-    quietModeSched3Name: '', quietModeSched3Enabled: false,
-    ctStatCriticalFault: 0, ctStatMinorFault: 0, ctAHCriticalFault: 0, ctAHMinorFault: 0, ctIFCCriticalFault: 255, ctIFCMinorFault: 255,
-    ctOutdoorCriticalFault: 0, ctOutdoorMinorFault: 0, ctEEVCoilCriticalFault: 255, ctEEVCoilMinorFault: 255,
-    fault1Code: 68, fault1Date: 1737910648, fault1Equipment: 6, fault1Level: 1,
-    fault2Code: 180, fault2Date: 1797207232, fault2Equipment: 4, fault2Level: 2,
-    fault3Code: 255, fault3Date: 32, fault3Equipment: 255, fault3Level: 255,
+    ctStatUnitType: 1,
+    ctAHUnitType: 4,
+    ctIFCUnitType: 255,
+    ctOutdoorUnitType: 6,
+    ctCoilUnitType: 255,
+    ctOutdoorHeatRequestedDemand: 50,
+    ctOutdoorCoolRequestedDemand: 0,
+    ctAHHeatRequestedDemand: 0,
+    ctIFCFanRequestedDemandPercent: 255,
+    ctOutdoorAirTemperature: 621,
+    quietModeActive: 1,
+    ctOutdoorQuietModeEnabled: 1,
+    quietModeSched1Name: 'night time',
+    quietModeSched1Enabled: true,
+    quietModeSched2Name: 'day time',
+    quietModeSched2Enabled: true,
+    quietModeSched3Name: '',
+    quietModeSched3Enabled: false,
+    ctStatCriticalFault: 0,
+    ctStatMinorFault: 0,
+    ctAHCriticalFault: 0,
+    ctAHMinorFault: 0,
+    ctIFCCriticalFault: 255,
+    ctIFCMinorFault: 255,
+    ctOutdoorCriticalFault: 0,
+    ctOutdoorMinorFault: 0,
+    ctEEVCoilCriticalFault: 255,
+    ctEEVCoilMinorFault: 255,
+    fault1Code: 68,
+    fault1Date: 1737910648,
+    fault1Equipment: 6,
+    fault1Level: 1,
+    fault2Code: 180,
+    fault2Date: 1797207232,
+    fault2Equipment: 4,
+    fault2Level: 2,
+    fault3Code: 255,
+    fault3Date: 32,
+    fault3Equipment: 255,
+    fault3Level: 255,
   });
   const y = x.system!;
-  assert.deepEqual(y.units, [{ id: 1, name: 'Thermostat' }, { id: 4, name: 'Air handler' }, { id: 6, name: 'Outdoor unit' }]);
+  assert.deepEqual(y.units, [
+    { id: 1, name: 'Thermostat' },
+    { id: 4, name: 'Air handler' },
+    { id: 6, name: 'Outdoor unit' },
+  ]);
   assert.equal(y.heatPumpHeatDemand, 25); // stored in half-percent steps
   assert.equal(y.heatPumpCoolDemand, 0);
   assert.equal(y.indoorFanDemand, undefined); // 255 = not reported
   assert.equal(y.outdoorUnitTemp, 16.7); // 62.1 °F
   assert.equal(y.quietActive, true);
-  assert.deepEqual(y.quietSchedules, [{ name: 'night time', enabled: true }, { name: 'day time', enabled: true }]);
+  assert.deepEqual(y.quietSchedules, [
+    { name: 'night time', enabled: true },
+    { name: 'day time', enabled: true },
+  ]);
   assert.deepEqual(y.activeFaults, []); // 0 = OK, 255 = unit not installed
   assert.equal(y.faults.length, 2); // empty slots dropped
   assert.equal(y.faults[0].code, 180); // newest first
@@ -149,7 +214,12 @@ test('system info: units, demand, outdoor unit sensor, quiet mode, faults', () =
 });
 
 test('system info: an active fault is reported with its unit and level', () => {
-  const y = cloudToExtras({ ctStatUnitType: 1, ctOutdoorUnitType: 6, ctOutdoorMinorFault: 37, ctOutdoorCriticalFault: 0 }).system!;
+  const y = cloudToExtras({
+    ctStatUnitType: 1,
+    ctOutdoorUnitType: 6,
+    ctOutdoorMinorFault: 37,
+    ctOutdoorCriticalFault: 0,
+  }).system!;
   const [f] = y.activeFaults;
   assert.deepEqual({ unit: f.unit, level: f.level, code: f.code }, { unit: 'Outdoor unit', level: 'minor', code: 37 });
   assert.equal(f.info?.hex, '25'); // 37 = 0x25 in Daikin's table
@@ -176,12 +246,133 @@ test('One Clean: off then on in Auto mode waits again, never starts a run', () =
   const on = oneCleanTap({ ...off, running: false }, { active: true });
   assert.deepEqual(on, { mode: 'auto', armed: true, start: false, stop: false });
   // Off while running stops the run, and keeps Auto for the next on.
-  assert.deepEqual(oneCleanTap({ ...autoOn, running: true }, { active: false }), { mode: 'auto', armed: false, start: false, stop: true });
+  assert.deepEqual(oneCleanTap({ ...autoOn, running: true }, { active: false }), {
+    mode: 'auto',
+    armed: false,
+    start: false,
+    stop: true,
+  });
 });
 
 test('One Clean: Manual mode on starts a run; switching to Manual while Auto is on cleans now', () => {
-  assert.deepEqual(oneCleanTap({ mode: 'manual', armed: false, running: false }, { active: true }), { mode: 'manual', armed: false, start: true, stop: false });
-  assert.deepEqual(oneCleanTap({ mode: 'auto', armed: true, running: false }, { auto: false }), { mode: 'manual', armed: false, start: true, stop: false });
-  assert.deepEqual(oneCleanTap({ mode: 'manual', armed: false, running: false }, { auto: false }), { mode: 'manual', armed: false, start: false, stop: false });
-  assert.deepEqual(oneCleanTap({ mode: 'manual', armed: false, running: false }, { auto: true }), { mode: 'auto', armed: true, start: false, stop: false });
+  assert.deepEqual(oneCleanTap({ mode: 'manual', armed: false, running: false }, { active: true }), {
+    mode: 'manual',
+    armed: false,
+    start: true,
+    stop: false,
+  });
+  assert.deepEqual(oneCleanTap({ mode: 'auto', armed: true, running: false }, { auto: false }), {
+    mode: 'manual',
+    armed: false,
+    start: true,
+    stop: false,
+  });
+  assert.deepEqual(oneCleanTap({ mode: 'manual', armed: false, running: false }, { auto: false }), {
+    mode: 'manual',
+    armed: false,
+    start: false,
+    stop: false,
+  });
+  assert.deepEqual(oneCleanTap({ mode: 'manual', armed: false, running: false }, { auto: true }), {
+    mode: 'auto',
+    armed: true,
+    start: false,
+    stop: false,
+  });
+});
+
+import { emergencyHeatTarget, thresholdRequest } from '../src/accessory/thermostatAccessory.js';
+test('Emergency Heat off only leaves emergency heat; it never turns Cool, Auto or Off into Heat', () => {
+  assert.equal(emergencyHeatTarget(M2.EmergencyHeat, false), M2.Heat); // previous mode unknown
+  assert.equal(
+    emergencyHeatTarget(M2.EmergencyHeat, false, M2.Auto, [M2.Off, M2.Heat, M2.Cool, M2.Auto, M2.EmergencyHeat]),
+    M2.Auto,
+  );
+  assert.equal(emergencyHeatTarget(M2.EmergencyHeat, false, M2.Cool), M2.Cool);
+  assert.equal(emergencyHeatTarget(M2.EmergencyHeat, false, M2.Auto, [M2.Off, M2.Heat, M2.EmergencyHeat]), M2.Heat); // Auto no longer offered
+  for (const m of [M2.Cool, M2.Auto, M2.Off, M2.Heat]) assert.equal(emergencyHeatTarget(m, false), undefined);
+  assert.equal(emergencyHeatTarget(M2.Heat, true), M2.EmergencyHeat);
+  assert.equal(emergencyHeatTarget(M2.EmergencyHeat, true), undefined);
+});
+
+test('Auto scene moving both set points (68–72 → 74–78 °F) is sent whole, not cut at the old gap', () => {
+  const f = (F: number) => Math.round((((F - 32) * 5) / 9) * 10) / 10;
+  const core = { ...gapBase, mode: M2.Auto, heatSetpoint: f(68), coolSetpoint: f(72) } as never;
+  assert.deepEqual(thresholdRequest(core, { heat: f(74), cool: f(78) }), { heatSetpoint: f(74), coolSetpoint: f(78) });
+  // One slider alone still stops at the gap (3 °F below cool 72 = 69).
+  const one = thresholdRequest(core, { heat: f(74) });
+  assert.equal(Math.round((one.heatSetpoint! * 9) / 5 + 32), 69);
+});
+
+import { findCachedThermostat } from '../src/platform.js';
+test('a thermostat added by IP finds its cached accessory again after a restart (no duplicate)', () => {
+  const cached = [
+    { UUID: 'u-host', context: { host: '192.168.1.50', name: 'Main Room' } },
+    { UUID: 'u-part', context: { partOf: 'u-host' } },
+  ] as never[];
+  // Restart: same address, no MAC and no cloud match.
+  assert.equal(findCachedThermostat(cached, { host: '192.168.1.50' }, 'u-host'), cached[0]);
+  // Separate-tile parts are never mistaken for the thermostat.
+  assert.equal(findCachedThermostat(cached, { host: '192.168.1.51' }, 'u-part'), undefined);
+});
+
+import { outdoorUnavailable } from '../src/accessory/outdoorAccessory.js';
+test('Outdoor answers No Response (not 0°) until the cloud has given a reading', () => {
+  assert.equal(outdoorUnavailable(true, { cloudOk: false }), true); // wrong login, cloud never answered
+  assert.equal(outdoorUnavailable(true, { cloudOk: true }), true); // connected, first reading not in yet
+  assert.equal(outdoorUnavailable(true, { cloudOk: false, extrasUpdatedAt: 1 }), true); // cloud down
+  assert.equal(outdoorUnavailable(true, { cloudOk: true, extrasUpdatedAt: 1 }), false);
+});
+
+import { isIgnored, norm } from '../src/platform.js';
+test('several thermostats: loose name match and the ignore list', () => {
+  assert.equal(norm('Main Room'), norm('main-room'));
+  assert.notEqual(norm('Main Room'), norm('Main Room 2'));
+  const t = { name: 'Cabin', host: '192.168.1.60', mac: '00:11:22:AA:BB:CC', cloudId: 'abc-1' };
+  assert.ok(isIgnored(['cabin'], t));
+  assert.ok(isIgnored(['192.168.1.60'], t));
+  assert.ok(isIgnored(['00-11-22-aa-bb-cc'], t));
+  assert.ok(isIgnored(['abc-1'], t));
+  assert.ok(!isIgnored(['Main Room', '192.168.1.6', ''], t));
+  assert.ok(!isIgnored(undefined, t));
+});
+
+test('°C Auto ranges stay inside the gap (heat rounds down, cool rounds up)', () => {
+  const core = {
+    mode: M2.Auto,
+    displayUnits: 'C',
+    heatSetpoint: 20.3,
+    coolSetpoint: 23.2,
+    deadband: 1.7,
+    limits: { heatMin: 10, heatMax: 32, coolMin: 12, coolMax: 32 },
+  } as unknown as Parameters<typeof autoRanges>[0];
+  const r = autoRanges(core);
+  assert.equal(r.heatMax, 21.5); // 23.2 - 1.7 = 21.5
+  assert.equal(r.coolMin, 22.0); // 20.3 + 1.7 = 22.0
+  const r2 = autoRanges({ ...core, coolSetpoint: 23.4 } as typeof core);
+  assert.equal(r2.heatMax, 21.5); // 21.7 → down to 21.5, not up to 21.5/22
+});
+
+import { autoShift } from '../src/accessory/thermostatAccessory.js';
+test('Siri "set it to 72" in Auto moves the range around 72, keeping its width', () => {
+  const F = (f: number) => Math.round((((f - 32) * 5) / 9) * 10) / 10;
+  const core = {
+    mode: M2.Auto,
+    heatSetpoint: F(77),
+    coolSetpoint: F(80),
+    deadband: 1.7,
+    limits: { heatMin: 10, heatMax: 32.2, coolMin: 12, coolMax: 32 },
+  } as unknown as Parameters<typeof autoShift>[0];
+  const p = autoShift(core, F(72));
+  assert.ok(Math.abs((p.heat + p.cool) / 2 - F(72)) <= 0.1);
+  assert.ok(Math.abs(p.cool - p.heat - (F(80) - F(77))) <= 0.1);
+  const hi = autoShift(core, 40); // above the limits: stays inside them
+  assert.equal(hi.cool, 32);
+});
+
+import { localRetryDue } from '../src/core/device.js';
+test('while on the cloud, the Local API is rechecked every 10 s', () => {
+  assert.equal(localRetryDue(true, 0, 9_500), true); // a 10 s timer tick may come a little early
+  assert.equal(localRetryDue(true, 0, 5_000), false);
+  assert.equal(localRetryDue(false, 0, 1), true); // normal: every check
 });
