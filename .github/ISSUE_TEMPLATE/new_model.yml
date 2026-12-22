@@ -1,0 +1,29 @@
+name: Report a thermostat or system
+description: Tell us how the plugin works on a model or setup we haven't tested
+labels: [compatibility]
+body:
+  - type: input
+    id: thermostat
+    attributes:
+      label: Thermostat model
+    validations:
+      required: true
+  - type: dropdown
+    id: localapi
+    attributes:
+      label: Does the thermostat have Settings → Wi-Fi → Local API?
+      options: [Yes, No, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: What works and what doesn't in Apple Home
+      placeholder: Mode, temperatures, Circulate Air, One Clean, Emergency Heat, humidity, air quality, filter, Outdoor
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: e.g. heat pump with heat strips, gas furnace + AC, humidifier, air quality sensor

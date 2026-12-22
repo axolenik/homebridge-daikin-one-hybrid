@@ -1,0 +1,209 @@
+{
+  "pluginAlias": "DaikinOneHybrid",
+  "pluginType": "platform",
+  "singular": true,
+  "customUi": true,
+  "headerDisplay": "Local + cloud control for Daikin ONE touch and ONE+ thermostats. Unofficial; not affiliated with Daikin.",
+  "footerDisplay": "Tip: turn on the thermostat's Local API (Settings \u2192 Wi-Fi \u2192 Local API) for instant, offline control.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Daikin ONE Hybrid",
+        "required": true
+      },
+      "email": {
+        "title": "Daikin account email",
+        "type": "string",
+        "format": "email",
+        "description": "Same login as the Skyport Home / Daikin One Home app. Optional: without it the plugin runs local-only."
+      },
+      "password": {
+        "title": "Daikin account password",
+        "type": "string",
+        "x-schema-form": {
+          "type": "password"
+        }
+      },
+      "discovery": {
+        "title": "Find thermostats automatically",
+        "type": "boolean",
+        "default": true
+      },
+      "devices": {
+        "title": "Manual thermostat addresses",
+        "description": "Only needed if automatic discovery can't see your thermostat (separate VLAN, Docker bridge network).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "title": "IP address or hostname",
+              "type": "string",
+              "required": true
+            },
+            "port": {
+              "title": "Port",
+              "type": "integer",
+              "default": 80,
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "cloudName": {
+              "title": "Name in the Daikin app (if different)",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "localPollSeconds": {
+        "title": "Local refresh (seconds)",
+        "type": "integer",
+        "default": 10,
+        "minimum": 5,
+        "maximum": 300
+      },
+      "autoGapF": {
+        "title": "Minimum Auto gap (\u00b0F)",
+        "type": "integer",
+        "enum": [
+          3,
+          4,
+          5
+        ],
+        "description": "Smallest difference between heat and cool in Auto. Leave empty to keep the thermostat's setting. Needs the Daikin cloud."
+      },
+      "features": {
+        "title": "Extras",
+        "type": "object",
+        "properties": {
+          "fan": {
+            "title": "Circulate Air fan (On / Auto, speed with the cloud)",
+            "type": "boolean",
+            "default": true
+          },
+          "emergencyHeatSwitch": {
+            "title": "Emergency heat switch (heat pumps)",
+            "type": "boolean",
+            "default": true
+          },
+          "outdoorSensors": {
+            "title": "Outdoor temperature and humidity (cloud)",
+            "type": "boolean",
+            "default": true
+          },
+          "airQuality": {
+            "title": "Indoor and outdoor air quality (cloud)",
+            "type": "boolean",
+            "default": true
+          },
+          "filter": {
+            "title": "Air filter reminder (cloud)",
+            "type": "boolean",
+            "default": true
+          },
+          "humidity": {
+            "title": "Humidity target on the thermostat (cloud)",
+            "type": "boolean",
+            "default": true
+          },
+          "oneClean": {
+            "title": "One Clean air purifier with Auto (cloud)",
+            "type": "boolean",
+            "default": true
+          },
+          "filterResetSwitch": {
+            "title": "Reset Filter switch",
+            "description": "Apple Home shows the filter's life and 'Change Soon' on One Clean but has no reset button. This adds a Reset Filter switch next to One Clean: tap it after replacing the filter and it restarts Daikin's filter timer, then turns itself off.",
+            "type": "boolean",
+            "default": false
+          },
+          "problemAlert": {
+            "title": "System Problem alert sensor (cloud)",
+            "type": "boolean",
+            "default": true
+          },
+          "stateSensors": {
+            "title": "Read-only Heating / Cooling / Fan Running sensors",
+            "type": "boolean",
+            "default": false
+          },
+          "separateTiles": {
+            "title": "Separate tiles for Circulate Air, One Clean and Emergency Heat",
+            "description": "Off: they sit inside the thermostat; Apple Home's 'Show as Separate Tiles' can still split them at any time. On: each is its own accessory from the start. Can be set before or after adding the bridge to Apple Home; switching it later makes them new accessories (favorites and automations need setting again). Tip: Apple Home puts new accessories in the bridge's room, so put the bridge (any Daikin accessory → Settings → Bridge) in the thermostat's room first.",
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "oneCleanAuto": {
+        "title": "One Clean Auto",
+        "type": "object",
+        "properties": {
+          "startLevel": {
+            "title": "Start when particles are",
+            "type": "integer",
+            "default": 1,
+            "oneOf": [
+              {
+                "title": "Moderate or worse",
+                "enum": [
+                  1
+                ]
+              },
+              {
+                "title": "High or worse",
+                "enum": [
+                  2
+                ]
+              }
+            ]
+          },
+          "startMinutes": {
+            "title": "\u2026for at least (minutes)",
+            "type": "integer",
+            "default": 20,
+            "minimum": 5,
+            "maximum": 240
+          },
+          "stopMinutes": {
+            "title": "Stop early when clean for (minutes)",
+            "type": "integer",
+            "default": 20,
+            "minimum": 5,
+            "maximum": 240
+          },
+          "minRunMinutes": {
+            "title": "Run at least (minutes)",
+            "type": "integer",
+            "default": 30,
+            "minimum": 10,
+            "maximum": 180
+          },
+          "restHours": {
+            "title": "Rest between cycles (hours)",
+            "type": "number",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 24
+          },
+          "maxPerDay": {
+            "title": "At most (cycles a day)",
+            "type": "integer",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 8
+          }
+        }
+      },
+      "debug": {
+        "title": "Debug logging",
+        "type": "boolean",
+        "default": false,
+        "description": "Extra detail in the log. Never includes your password or tokens."
+      }
+    }
+  }
+}

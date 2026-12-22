@@ -1,0 +1,46 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please **never** paste your Daikin password, login token or Homebridge config with secrets.
+  - type: input
+    id: thermostat
+    attributes:
+      label: Thermostat model
+      placeholder: e.g. Daikin ONE touch (DTST-TOU-A), ONE+, ONE lite
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection in use (shown at the top of the plugin settings)
+      options: [Local + cloud, Local only, Cloud only, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: e.g. heat pump with heat strips, gas furnace + AC, humidifier, air quality sensor
+  - type: input
+    id: versions
+    attributes:
+      label: Plugin, Homebridge and Node.js versions
+      placeholder: e.g. 1.0.0 / 2.6.0 / 22.x
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: Lines from the Homebridge log that start with [Daikin ONE Hybrid]. Turn on debug logging in the plugin settings if asked.
+      render: text
