@@ -1,7 +1,7 @@
 import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
 import { readFileSync, unwatchFile, watchFile } from 'node:fs';
 import { DeviceStore } from './pairing.js';
-import { ThermostatAccessory, Features, SeparablePart, dropStaleHumidity } from './accessory/thermostatAccessory.js';
+import { ThermostatAccessory, Features, SeparablePart, dropStaleHumidity, HUMIDITY_ID_VERSION } from './accessory/thermostatAccessory.js';
 import { OutdoorAccessory } from './accessory/outdoorAccessory.js';
 import { CloudDevice, CloudSession } from './cloud/cloudClient.js';
 import { ThermostatDevice } from './core/device.js';
@@ -16,6 +16,14 @@ interface Ctx { mac?: string; cloudId?: string; host?: string; model?: string; f
 const STARTUP_WAIT_MS = 6000;
 const CLOUD_LIST_RETRY_MS = 5 * 60_000;
 const norm = (s: string | undefined): string => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Names used in the log, matching the settings screen. */
+const FEATURE_LABELS: Record<string, string> = {
+  fan: 'Circulate Air', emergencyHeatSwitch: 'Emergency Heat', outdoorSensors: 'Outdoor temperature and humidity',
+  airQuality: 'Air quality', filter: 'Air filter reminder', humidity: 'Humidity target', oneClean: 'One Clean',
+  filterResetSwitch: 'Reset Filter switch', problemAlert: 'System Problem alert', stateSensors: 'Heating / Cooling / Fan Running sensors',
+  separateTiles: 'Separate tiles', cloudNoResponse: 'Show No Response when the cloud is down',
+};
 
 export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
   private readonly cfg: HybridConfig;
@@ -55,10 +63,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
 
   private async launch(): Promise<void> {
     this.store = new DeviceStore(this.api.user.storagePath());
-    this.store.clearPairing(); // tidy data left by the removed "its own device" option
-    if ((this.cfg as { pairing?: string }).pairing === 'device') {
-      this.log.warn('The "its own device" pairing option has been removed: thermostats are always on the bridge. Remove "pairing" from the config.');
-    }
+    this.store.clearPairing(); // tidy data left by early test builds
     const hasLogin = !!(this.cfg.email && this.cfg.password);
     if (hasLogin) {
       this.cloud = new CloudSession({ email: this.cfg.email!, password: this.cfg.password!, storageDir: this.api.user.storagePath(), log: this.dlog });
@@ -94,7 +99,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
 
     if (this.devices.size === 0) {
       this.log.warn('No Daikin ONE thermostat found yet. Make sure the Local API is ON on the thermostat ' +
-        '(Settings → Wi-Fi → Local API) or enter your Daikin login. Discovery keeps listening.');
+        '(update its software, then Settings → Wi-Fi → Local API → On) or enter your Daikin login. Discovery keeps listening.');
     }
     if (this.cloud && this.cloudDevices.length === 0) {
       setTimeout(() => void this.retryCloudList(), CLOUD_LIST_RETRY_MS);
@@ -129,7 +134,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
         if (changed.length === 0) return;
         Object.assign(this.features, next);
         this.devices.forEach((d) => { d.acc.refresh(); d.outdoor?.refresh(); });
-        this.log.info(`Settings applied without restart: ${changed.map((k) => `${k} ${next[k] ? 'on' : 'off'}`).join(', ')}`);
+        this.log.info(`Settings applied without restart: ${changed.map((k) => `${FEATURE_LABELS[k] ?? k} ${next[k] ? 'on' : 'off'}`).join(', ')}`);
       } catch (e) {
         this.log.debug(`settings watch: ${(e as Error).message}`);
       }
@@ -197,7 +202,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     if (!this.cloud) return;
     try {
       this.cloudDevices = await this.cloud.devices();
-      this.log.info(`Daikin cloud: ${this.cloudDevices.length} thermostat(s) on the account (${this.cloud.activeHost} server).`);
+      this.log.info(`Daikin cloud: ${this.cloudDevices.length} thermostat(s) on the account (${this.cloud.activeHost === 'skyport' ? 'new Skyport server, read-only for now' : 'Daikin server'}).`);
     } catch (e) {
       this.log.warn(`Daikin cloud: ${(e as Error).message}`);
     }
@@ -300,7 +305,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       acc = new this.api.platformAccessory(ctx.name ?? 'Thermostat', uuid, this.api.hap.Categories.THERMOSTAT);
     }
     if (this.devices.has(acc.UUID)) return;
-    acc.context = { ...(acc.context as Ctx), ...stripUndef(ctx) };
+    acc.context = { ...(acc.context as Ctx), ...stripUndef(ctx), ...(isNew ? { humidityIdVersion: HUMIDITY_ID_VERSION } : {}) };
     const label = acc.displayName;
     const device = new ThermostatDevice({
       label,

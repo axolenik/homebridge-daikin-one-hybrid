@@ -70,7 +70,7 @@
 (() => {
   const PLATFORM = 'DaikinOneHybrid';
   const MODE = ['Off', 'Heat', 'Cool', 'Auto', 'Emergency heat', 'Fan', 'Dry'];
-  const RUN = { 1: 'Cooling', 2: 'Dehumidifying', 3: 'Heating', 4: 'Fan', 5: 'Idle', 6: 'Waiting to cool', 7: 'Waiting to heat', 8: 'Aux heat' };
+  const RUN = { 1: 'Cooling', 2: 'Dehumidifying', 3: 'Heating', 4: 'Fan', 5: 'Idle', 6: 'Waiting to cool', 7: 'Waiting to heat', 8: 'Backup heat' };
   const FEATURES = [
     { group: 'Controls', items: [
       ['fan', 'Circulate Air', 'Fan for Daikin’s circulate air: On = always on, Off = automatic. Hold it in Apple Home for low, medium or high speed (needs the Daikin cloud). A circulate schedule set in the Daikin app shows as On.', true, false],
@@ -79,7 +79,7 @@
     ] },
     { group: 'Alerts and automations', items: [
       ['problemAlert', 'System problem alert', 'A “System Problem” sensor that turns on while Daikin reports a fault, and for an hour when a new entry appears in its fault list. Turn on its notifications in the Home app to get a message on your phone.', true, true],
-      ['stateSensors', 'Running-state sensors', 'Read-only Heating, Cooling and Fan Running sensors, for automations such as “when cooling starts, close the blinds”. Work without the cloud.', false, false],
+      ['stateSensors', 'Running-state sensors', 'Read-only Heating, Cooling and Fan Running sensors, for automations such as “when cooling starts, close the blinds”. Works without the cloud.', false, false],
     ] },
     { group: 'Sensors', items: [
       ['outdoorSensors', 'Outdoor temperature & humidity', 'Weather for your home from the Daikin cloud, as a separate Outdoor tile you can put in any room.', true, true],
@@ -97,7 +97,7 @@
   const maskEmail = (e) => { const [u, d] = String(e).split('@'); return d ? `${u.slice(0, 1)}•••@${d}` : '•••'; };
   const temp = (c, units) => units === 'C' ? `${Math.round(c * 2) / 2}°` : `${Math.round(c * 9 / 5 + 32)}°`;
   const norm = (s) => String(s ?? '').trim().toLowerCase();
-  const serverName = (s) => (s === 'skyport' ? 'new Skyport server' : 'Daikin server');
+  const serverName = (s) => (s === 'skyport' ? 'new Skyport server (read-only for now)' : 'Daikin server');
 
   let cfg;
   const st = { local: null, cloud: null, scanning: false, signingIn: false, editAccount: false, signInError: '' };
@@ -117,7 +117,7 @@
   }
 
   const save = () => homebridge.updatePluginConfig([strip(cfg)]);
-  const strip = (c) => { const o = { ...c }; delete o.localOnly; return o; };
+  const strip = (c) => ({ ...c });
 
   /** Feature switches are written straight away; the running plugin picks them up without a restart. */
   async function applyFeature(key, on) {
@@ -234,7 +234,7 @@
       ${d.problem ? `<div class="tip">⚠︎ ${esc(d.problem)}</div>` : ''}
       ${list.length ? `<div class="group-title">Daikin's fault history</div>${recent.length ? '' : '<div class="muted small">Nothing in the last year.</div>'}${faultRows}
         ${old.length ? `<button class="link" id="dh-allfaults">${st.allFaults ? 'Hide older' : `Show ${old.length} older (more than a year ago)`}</button>` : ''}
-        <div class="muted small" style="margin-top:6px">The system keeps its last 25 faults; this can't be cleared from here. “Not reported now” means no unit reports that fault at the moment. Descriptions and guidance are from Daikin's published fault-code table (your system stores codes as numbers; Daikin lists them in hex: 180 = B4). Corrective actions are written for technicians: anything beyond the filter, vents and grilles is a job for one.</div>` : ''}`;
+        <div class="muted small" style="margin-top:6px">The system keeps a limited fault history; it can't be cleared from here. “Not reported now” means no unit reports that fault at the moment. Descriptions and guidance are from Daikin's published fault-code table (your system stores codes as numbers; Daikin lists them in hex: 180 = B4). Corrective actions are written for technicians: anything beyond the filter, vents and grilles is a job for one.</div>` : ''}`;
   }
 
   async function scan() {
@@ -264,7 +264,7 @@
       cfg.email = email; cfg.password = password; delete cfg.localOnly;
       st.cloud = r; st.editAccount = false;
       await save();
-      homebridge.toast.success('Signed in. Press Save to finish.');
+      homebridge.toast.success('Signed in. Press Save; Homebridge restarts the plugin to connect.');
     } else {
       st.signInError = r.error || 'Sign-in failed.';
     }
@@ -306,7 +306,7 @@
       t.cloud ? `<span class="chip ok">Daikin cloud</span>` : cfg.email ? `<span class="chip warn">Not on your Daikin account</span>` : `<span class="chip off">Daikin cloud not set up</span>`,
     ].join('');
     const tip = !l ? `<div class="tip">For instant control that also works without internet, turn on the Local API on the thermostat:
-      <b>Menu → Settings → Wi‑Fi → Local API → On</b>. ${t.cloud ? 'Until then it works through the Daikin cloud.' : ''}</div>` : '';
+      <b>Settings → Wi‑Fi → Local API → On</b> (update the thermostat’s software first). ${t.cloud ? 'Until then it works through the Daikin cloud.' : ''}</div>` : '';
     return `<div class="tcard">${dial}<div class="grow">
       <h3>${esc(t.name)}</h3>
       <div class="muted small">${esc(modelName)}${t.firmware ? ` · firmware ${esc(t.firmware)}` : ''}${sub ? ` · ${esc(sub)}` : ''}</div>
@@ -316,7 +316,7 @@
   function accountHtml() {
     if (st.editAccount) {
       return `
-        <p class="muted small" style="margin-top:-4px">Use the same login as the Skyport Home or Daikin One Home app. It adds outdoor weather, air quality, One Clean, Away, and a backup connection if the thermostat stops answering.</p>
+        <p class="muted small" style="margin-top:-4px">Use the same login as the Daikin One Home app (formerly Skyport Home). It adds outdoor weather, air quality, One Clean, the filter reminder, and a backup connection if the thermostat stops answering.</p>
         <div class="field"><label for="dh-email">Email</label><input id="dh-email" class="form-control" type="email" autocomplete="username" value="${esc(cfg.email || '')}"></div>
         <div class="field"><label for="dh-password">Password</label><input id="dh-password" class="form-control" type="password" autocomplete="current-password"></div>
         <div class="actions">
@@ -452,13 +452,13 @@
           <div class="muted small" style="margin-bottom:6px">Needed on networks where Homebridge can't see device announcements, such as separate IoT networks or Docker bridge mode. Give the thermostat a fixed IP in your router first.</div>
           ${rows}<button class="btn btn-sm btn-outline-secondary" id="dh-add">Add address</button></div>
         <div class="field"><label for="dh-gap">Minimum Auto gap</label>
-          <div class="muted small" style="margin-bottom:6px">Smallest difference between heat and cool in Auto. Daikin's app is fixed at 5°F; the thermostat accepts 3°F. Set through the Local API, or the Daikin cloud if the Local API is off.</div>
+          <div class="muted small" style="margin-bottom:6px">Smallest difference between heat and cool in Auto. The thermostat accepts 3–5°F. Set through the Local API, or the Daikin cloud if the Local API is off.</div>
           <select id="dh-gap" class="form-control" style="max-width:220px"><option value="">Keep the thermostat's setting</option>${[3, 4, 5].map((g) => `<option value="${g}" ${cfg.autoGapF === g ? 'selected' : ''}>${g}°F${g === 5 ? ' (Daikin default)' : ''}</option>`).join('')}</select></div>
         <div class="field"><label for="dh-poll">Local refresh</label>
           <select id="dh-poll" class="form-control" style="max-width:220px">${[5, 10, 15, 30, 60].map((s) => `<option value="${s}" ${(cfg.localPollSeconds ?? 10) === s ? 'selected' : ''}>Every ${s} seconds${s === 10 ? ' (recommended)' : ''}</option>`).join('')}</select></div>
         <div class="field"><label>Child bridge</label><div class="muted small">${cfg._bridge
           ? '✓ Runs on its own child bridge: saving here restarts only this plugin.'
-          : 'Tip: run it on its own child bridge so your other accessories are never interrupted. Close this window, then on the plugin card choose <b>⋮ → Set Up Child Bridge</b>.'}</div></div>
+          : 'Tip: run it on its own child bridge so your other accessories are never interrupted. Close this window, then on the plugin card choose <b>⋮ → Child Bridge Config</b> and turn on <b>Use Child Bridge</b>.'}</div></div>
         <div class="toggle-row" style="border-top:0"><div class="grow"><b>Debug logging</b><div class="muted small">More detail in the Homebridge log for troubleshooting. Never includes your password or tokens.</div></div>
           <label class="switch"><input type="checkbox" id="dh-debug" ${cfg.debug ? 'checked' : ''}><span></span></label></div>
       </div></details>`;
@@ -469,7 +469,7 @@
     const cards = thermostats();
     const thermoBody = st.scanning && !st.local ? '<div class="skeleton"></div>'
       : cards.length ? cards.map(cardHtml).join('')
-      : `<div class="tip">No thermostat found yet. Turn on the Local API on the thermostat (<b>Menu → Settings → Wi‑Fi → Local API → On</b>)${cfg.email ? '' : ', or sign in to your Daikin account above'}.</div>`;
+      : `<div class="tip">No thermostat found yet. Turn on the Local API on the thermostat (<b>Settings → Wi‑Fi → Local API → On</b>, after updating its software)${cfg.email ? '' : ', or sign in to your Daikin account above'}.</div>`;
     document.getElementById('app').innerHTML = `
       <div class="hero">
         <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true"> <defs> <linearGradient id="dhring" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8ae6ff"/><stop offset="1" stop-color="#ffc27a"/></linearGradient> <clipPath id="dhc"><rect width="512" height="512" rx="112"/></clipPath><linearGradient id="dhw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient><linearGradient id="dhb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18b4f2"/><stop offset="1" stop-color="#0a6fd0"/></linearGradient> </defs> <g clip-path="url(#dhc)"><rect width="512" height="512" fill="url(#dhb)"/><path d="M0 0 H512 V60 L0 452 Z" fill="url(#dhw)"/></g> <circle cx="256" cy="268" r="160" fill="#1c2440" opacity=".45"/> <path d="M154 370 A144 144 0 1 1 358 370" fill="none" stroke="url(#dhring)" stroke-width="26" stroke-linecap="round"/> <circle cx="358" cy="370" r="20" fill="#fff"/> <text x="256" y="318" font-family="-apple-system, Helvetica Neue, Arial" font-size="100" font-weight="700" fill="#fff" text-anchor="middle">72°</text> <path d="M206 200 l22 -18 l22 18 v18 h-44 z" fill="#fff" opacity=".95"/> <circle cx="264" cy="206" r="3.5" fill="#fff"/><circle cx="276" cy="206" r="3.5" fill="#fff"/> <path d="M286 218 a14 14 0 0 1 4 -27 a19 19 0 0 1 36 6 a12 12 0 0 1 -2 21 z" fill="#fff" opacity=".95"/> </svg>
@@ -482,7 +482,7 @@
         <h3 class="grow">Your thermostats</h3><button class="link" id="dh-rescan" ${st.scanning ? 'disabled' : ''}>${st.scanning ? 'Searching…' : 'Search again'}</button></div>${thermoBody}</div>
 
       <div class="section"><div class="section-head"><div class="step">3</div><h3 class="grow">Show in Apple Home</h3></div>
-        <div class="muted small" style="margin-top:-6px">The thermostat always appears. Choose what's added to its tile. Changes apply right away.</div>
+        <div class="muted small" style="margin-top:-6px">The thermostat always appears. Choose which extras appear in Apple Home. Changes apply right away.</div>
         ${st.featureNote ? `<div class="tip">${st.featureNote}</div>` : ''}${featuresHtml()}</div>
 
       <div class="section"><div class="section-head"><h3 class="grow">Your system</h3><button class="link" id="dh-status">Refresh</button></div>

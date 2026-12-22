@@ -4,7 +4,7 @@
   "singular": true,
   "customUi": true,
   "headerDisplay": "Local + cloud control for Daikin ONE touch and ONE+ thermostats. Unofficial; not affiliated with Daikin.",
-  "footerDisplay": "Tip: turn on the thermostat's Local API (Settings \u2192 Wi-Fi \u2192 Local API) for instant, offline control.",
+  "footerDisplay": "Tip: for instant control that also works without internet, update the thermostat's software, then turn on Settings → Wi-Fi → Local API → On.",
   "schema": {
     "type": "object",
     "properties": {
@@ -18,14 +18,15 @@
         "title": "Daikin account email",
         "type": "string",
         "format": "email",
-        "description": "Same login as the Skyport Home / Daikin One Home app. Optional: without it the plugin runs local-only."
+        "description": "Same login as the Daikin One Home app (formerly Skyport Home). Optional: without it the plugin runs local-only."
       },
       "password": {
         "title": "Daikin account password",
         "type": "string",
         "x-schema-form": {
           "type": "password"
-        }
+        },
+        "description": "Stored only in Homebridge's config. The plugin keeps a login token, never logs either."
       },
       "discovery": {
         "title": "Find thermostats automatically",
@@ -66,14 +67,14 @@
         "maximum": 300
       },
       "autoGapF": {
-        "title": "Minimum Auto gap (\u00b0F)",
+        "title": "Minimum Auto gap (°F)",
         "type": "integer",
         "enum": [
           3,
           4,
           5
         ],
-        "description": "Smallest difference between heat and cool in Auto. Leave empty to keep the thermostat's setting. Needs the Daikin cloud."
+        "description": "Smallest difference between heat and cool in Auto. Leave empty to keep the thermostat's setting. Set through the Local API, or the Daikin cloud if the Local API is off."
       },
       "features": {
         "title": "Extras",
@@ -102,7 +103,8 @@
           "filter": {
             "title": "Air filter reminder (cloud)",
             "type": "boolean",
-            "default": true
+            "default": true,
+            "description": "Filter life and 'Change Soon', shown on One Clean in Apple Home (needs One Clean turned on)."
           },
           "humidity": {
             "title": "Humidity target on the thermostat (cloud)",
@@ -162,7 +164,7 @@
             ]
           },
           "startMinutes": {
-            "title": "\u2026for at least (minutes)",
+            "title": "…for at least (minutes)",
             "type": "integer",
             "default": 20,
             "minimum": 5,

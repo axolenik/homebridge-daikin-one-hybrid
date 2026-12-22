@@ -522,7 +522,7 @@ export class ThermostatAccessory {
         }
         ctx.humidityIdVersion = HUMIDITY_ID_VERSION;
         this.api.updatePlatformAccessories([this.accessory]);
-        this.log.info(`${this.accessory.displayName}: humidity target re-added for Apple Home (one-time fix of the 92 % display).`);
+        this.log.info(`${this.accessory.displayName}: humidity target refreshed for Apple Home (one-time).`);
       }
       this.humBound = true;
       // Full 0–100 range on purpose: Apple Home shows the value as a share of maxValue (60 of 65 → "92%")
