@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.0 (2026-12-22)
+- Fixed: switching Emergency Heat off changed any mode to Heat (scenes include the switch as "off"). Off now only
+  leaves emergency heat, and returns to the mode used before it (Heat if unknown).
+- Fixed: Apple Home scenes and Siri could be refused in Auto, because the allowed ranges were narrowed to keep the
+  gap. Both set points from one request are now applied together; a single slider still stops at the gap.
+- Fixed: a thermostat added by IP address was registered a second time after a restart.
+- Fixed: the Outdoor accessory now appears and disappears with its settings and the Daikin login, without a restart,
+  and shows No Response instead of 0° until the Daikin cloud has given a reading.
+- Fixed: Daikin's heat/cool capability flags sent as 0 were read as "capable".
+- One Clean Auto no longer retries on Daikin's new (read-only) server.
+- Hardening: errors from discovery and cloud retries are logged instead of stopping Homebridge.
+- Several thermostats: names are matched loosely (case, spaces and punctuation ignored); a clear log line says how
+  to pair any that still don't match; each gets its own named Outdoor accessory. New "Thermostats to ignore"
+  setting (name, IP or MAC), e.g. for another home on the same account; the settings screen now also has the
+  "Name in the Daikin app" field for manual addresses.
+- Devices on the Daikin account that are not ONE thermostats (mini-splits) are skipped instead of showing a
+  broken tile.
+- Siri "set it to 72" in Auto now moves the range around 72, keeping its width (scenes still set both ends).
+- Fixed: on Daikin's new server, temperatures below -15 °C (5 °F) were shown wrong; fault values are ignored.
+- Fixed: °C Auto ranges could round past the gap; heat now rounds down and cool up.
+- Fixed: the heat set point was capped at 86 °F; it now follows the equipment's limit (90 °F on a ONE touch).
+- The Emergency Heat tile no longer disappears briefly when the connection switches between local and cloud.
+- A change no longer snaps back on the tile while it is being sent.
+- Rapid taps (Off, On, Off, On…) send only your last choice once the thermostat is ready, instead of every tap.
+- When the thermostat answers "Too many requests", the change waits 2 s and is retried locally, instead of going
+  through the cloud and pausing the Local API for 10 s.
+- After a Local API outage, local control is back within about 10 s (was up to 40 s).
+- On Daikin's new (read-only) server without the Local API, switches that could never act are not shown.
+- A clear log line when Daikin's geofencing Away keeps a temperature change from applying.
+- Indoor humidity appears with its first reading instead of showing 0 %.
+- Untested on real hardware: several thermostats, mini-splits on the account, Daikin's new server, °C display,
+  geofencing Away.
+- Development: ESLint, Prettier and npm audit run on every change and before every publish; built against Homebridge 2.6.
+
 ## 0.1.1 (2026-12-22)
 - README rewritten: requirements, full setup with child bridge pairing, configuration reference, limitations,
   troubleshooting, privacy, updating and removing, support.

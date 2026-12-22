@@ -27,7 +27,13 @@ export interface DeviceStatus {
 }
 
 // `devices` and `pairing` were used by the removed "its own device" option; kept only so old files are cleaned up.
-interface StoreFile { devices?: Record<string, unknown>; pairing?: Record<string, unknown>; status: Record<string, DeviceStatus>; auto?: Record<string, AutoCleanState>; faultSeen?: Record<string, number> }
+interface StoreFile {
+  devices?: Record<string, unknown>;
+  pairing?: Record<string, unknown>;
+  status: Record<string, DeviceStatus>;
+  auto?: Record<string, AutoCleanState>;
+  faultSeen?: Record<string, number>;
+}
 
 export const STORE_FILE = 'daikin-one-hybrid-devices.json';
 
@@ -44,7 +50,13 @@ export class DeviceStore {
   static read(file: string): StoreFile {
     try {
       const d = JSON.parse(readFileSync(file, 'utf8')) as Partial<StoreFile>;
-      return { devices: d.devices, pairing: d.pairing, status: d.status ?? {}, auto: d.auto ?? {}, faultSeen: d.faultSeen ?? {} };
+      return {
+        devices: d.devices,
+        pairing: d.pairing,
+        status: d.status ?? {},
+        auto: d.auto ?? {},
+        faultSeen: d.faultSeen ?? {},
+      };
     } catch {
       return { status: {} };
     }
@@ -66,7 +78,9 @@ export class DeviceStore {
   }
 
   /** Time of the newest Daikin fault record already reported, so old faults never alert again. */
-  faultSeen(uuid: string): number | undefined { return this.data.faultSeen?.[uuid]; }
+  faultSeen(uuid: string): number | undefined {
+    return this.data.faultSeen?.[uuid];
+  }
 
   saveFaultSeen(uuid: string, at: number): void {
     (this.data.faultSeen ??= {})[uuid] = at;

@@ -74,7 +74,7 @@
   const FEATURES = [
     { group: 'Controls', items: [
       ['fan', 'Circulate Air', 'Fan for Daikin’s circulate air: On = always on, Off = automatic. Hold it in Apple Home for low, medium or high speed (needs the Daikin cloud). A circulate schedule set in the Daikin app shows as On.', true, false],
-      ['emergencyHeatSwitch', 'Emergency heat', 'A switch for emergency heat. Heat-pump systems only.', true, false],
+      ['emergencyHeatSwitch', 'Emergency heat', 'A switch for emergency heat (backup heat strips only, heat pump off). On selects Emergency Heat; off returns to the mode you had before. Shown only on heat pumps with backup heat.', true, false],
       ['separateTiles', 'Separate tiles', 'Off: Circulate Air, One Clean and Emergency Heat sit inside the thermostat, and its small tile counts them (“2 On • 2 Off”). In Apple Home you can split them any time: thermostat settings → Show as Separate Tiles. On: each is its own accessory from the start, the thermostat tile shows the temperature. You can turn this on before or after adding the bridge to Apple Home; switching it later makes them new accessories, so their favorites and automations need setting again. Tip: Apple Home puts new accessories in the bridge’s room, so put the bridge (any Daikin accessory → Settings → Bridge) in the thermostat’s room first.', false, false],
     ] },
     { group: 'Alerts and automations', items: [
@@ -445,12 +445,17 @@
   function advancedHtml() {
     const rows = (cfg.devices || []).map((d, i) => `<div class="manual-row">
       <input class="form-control" data-manual="${i}" placeholder="192.168.1.50" value="${esc(d.host || '')}">
+      <input class="form-control" data-cloudname="${i}" placeholder="Name in the Daikin app (if different)" value="${esc(d.cloudName || '')}">
       <button class="btn btn-sm btn-outline-secondary" data-remove="${i}">Remove</button></div>`).join('');
-    return `<details ${cfg.devices?.length || cfg.debug ? 'open' : ''}><summary>Advanced</summary>
+    return `<details ${cfg.devices?.length || cfg.ignore?.length || cfg.debug ? 'open' : ''}><summary>Advanced</summary>
       <div style="margin-top:12px">
         <div class="field"><label>Thermostat addresses (only if it isn't found automatically)</label>
           <div class="muted small" style="margin-bottom:6px">Needed on networks where Homebridge can't see device announcements, such as separate IoT networks or Docker bridge mode. Give the thermostat a fixed IP in your router first.</div>
-          ${rows}<button class="btn btn-sm btn-outline-secondary" id="dh-add">Add address</button></div>
+          ${rows}<button class="btn btn-sm btn-outline-secondary" id="dh-add">Add address</button>
+          <div class="muted small" style="margin-top:6px">With several thermostats, the network and the Daikin account are matched by name. If a name differs, add the thermostat here with its name in the Daikin app.</div></div>
+        <div class="field"><label for="dh-ignore">Thermostats to ignore</label>
+          <div class="muted small" style="margin-bottom:6px">Leave thermostats out of Apple Home, for example another home on the same Daikin account. Name, IP address or MAC address, separated by commas.</div>
+          <input id="dh-ignore" class="form-control" placeholder="Cabin, 192.168.1.60" value="${esc((cfg.ignore || []).join(', '))}"></div>
         <div class="field"><label for="dh-gap">Minimum Auto gap</label>
           <div class="muted small" style="margin-bottom:6px">Smallest difference between heat and cool in Auto. The thermostat accepts 3–5°F. Set through the Local API, or the Daikin cloud if the Local API is off.</div>
           <select id="dh-gap" class="form-control" style="max-width:220px"><option value="">Keep the thermostat's setting</option>${[3, 4, 5].map((g) => `<option value="${g}" ${cfg.autoGapF === g ? 'selected' : ''}>${g}°F${g === 5 ? ' (Daikin default)' : ''}</option>`).join('')}</select></div>
@@ -518,6 +523,8 @@
     if (pw) pw.onkeydown = (e) => { if (e.key === 'Enter') signIn(); };
     document.querySelectorAll('[data-feature]').forEach((el) => el.onchange = () => applyFeature(el.dataset.feature, el.checked));
     document.querySelectorAll('[data-manual]').forEach((el) => el.onchange = () => { cfg.devices[+el.dataset.manual].host = el.value.trim(); save(); scan(); });
+    document.querySelectorAll('[data-cloudname]').forEach((el) => el.onchange = () => { const v = el.value.trim(); const d = cfg.devices[+el.dataset.cloudname]; if (v) d.cloudName = v; else delete d.cloudName; save(); });
+    const ign = document.getElementById('dh-ignore'); if (ign) ign.onchange = () => { const list = ign.value.split(',').map((s) => s.trim()).filter(Boolean); if (list.length) cfg.ignore = list; else delete cfg.ignore; save(); };
     document.querySelectorAll('[data-remove]').forEach((el) => el.onclick = () => { cfg.devices.splice(+el.dataset.remove, 1); if (!cfg.devices.length) delete cfg.devices; save(); render(); scan(); });
     const gap = document.getElementById('dh-gap'); if (gap) gap.onchange = () => { if (gap.value) cfg.autoGapF = +gap.value; else delete cfg.autoGapF; applyFeature(); setTimeout(loadStatus, 8000); };
     const poll = document.getElementById('dh-poll'); if (poll) poll.onchange = () => { cfg.localPollSeconds = +poll.value; save(); };

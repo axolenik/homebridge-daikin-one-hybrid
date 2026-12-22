@@ -52,7 +52,7 @@ No Local API? The plugin can run through the Daikin cloud alone: slower, and onl
 | Daikin app | Apple Home |
 |---|---|
 | Mode (auto / cool / heat / off), temperatures | Thermostat tile |
-| Emergency heat | **Emergency Heat** switch (heat pumps with backup heat strips) |
+| Emergency heat | **Emergency Heat** switch (heat pumps with backup heat strips). On selects Emergency Heat; off returns to the mode used before |
 | Humidity: dehumidify above … % | Humidity slider on the thermostat |
 | Air quality → Circulate Air | Circulate Air fan (On = always on, Off = auto; low / medium / high speed) |
 | Air quality → One Clean | One Clean air purifier: Off, On (Daikin's 3-hour cycle), **Auto** (see below) |
@@ -118,6 +118,7 @@ Everything is set on the plugin's settings screen. For reference, the options in
 | `email`, `password` | – | Daikin One Home app login. Optional; without it the plugin runs local-only. |
 | `discovery` | `true` | Find thermostats on the network automatically. |
 | `devices` | – | Thermostats to add by address: `host` (IP or hostname), `port` (default 80), `cloudName` (its name in the Daikin app, if different). |
+| `ignore` | – | Thermostats to leave out of Apple Home (for example another home on the same Daikin account): name, IP address or MAC address. |
 | `localPollSeconds` | `10` | How often the thermostat is read locally (5–300 seconds). |
 | `autoGapF` | thermostat's | Minimum gap between heat and cool in Auto: 3, 4 or 5 °F. |
 | `features.fan` | `true` | Circulate Air fan. |

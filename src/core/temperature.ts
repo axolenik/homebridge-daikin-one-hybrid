@@ -1,8 +1,8 @@
 import { Limits, Mode } from './types.js';
 
 export const round1 = (v: number): number => Math.round(v * 10) / 10;
-export const cToF = (c: number): number => c * 9 / 5 + 32;
-export const fToC = (f: number): number => (f - 32) * 5 / 9;
+export const cToF = (c: number): number => (c * 9) / 5 + 32;
+export const fToC = (f: number): number => ((f - 32) * 5) / 9;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /**
@@ -15,7 +15,10 @@ export function normaliseSetpoint(celsius: number, displayUnits: 'F' | 'C'): num
   return Math.round(celsius * 2) / 2; // °C displays use 0.5° steps
 }
 
-export interface Setpoints { heat: number; cool: number }
+export interface Setpoints {
+  heat: number;
+  cool: number;
+}
 
 /**
  * Clamp to device limits and enforce the Auto deadband the way the thermostat does:
@@ -23,17 +26,27 @@ export interface Setpoints { heat: number; cool: number }
  * The device refuses out-of-range values instead of clamping, so this must run before every write.
  */
 export function resolveSetpoints(
-  wanted: Setpoints, limits: Limits, deadband: number, mode: Mode, changed: 'heat' | 'cool' | 'both' = 'both',
+  wanted: Setpoints,
+  limits: Limits,
+  deadband: number,
+  mode: Mode,
+  changed: 'heat' | 'cool' | 'both' = 'both',
 ): Setpoints {
   let heat = round1(clamp(wanted.heat, limits.heatMin, limits.heatMax));
   let cool = round1(clamp(wanted.cool, limits.coolMin, limits.coolMax));
   if (mode === Mode.Auto && cool - heat < deadband - 1e-6) {
     if (changed === 'cool') {
       heat = round1(cool - deadband);
-      if (heat < limits.heatMin) { heat = limits.heatMin; cool = round1(heat + deadband); }
+      if (heat < limits.heatMin) {
+        heat = limits.heatMin;
+        cool = round1(heat + deadband);
+      }
     } else {
       cool = round1(heat + deadband);
-      if (cool > limits.coolMax) { cool = limits.coolMax; heat = round1(cool - deadband); }
+      if (cool > limits.coolMax) {
+        cool = limits.coolMax;
+        heat = round1(cool - deadband);
+      }
     }
   }
   return { heat, cool };

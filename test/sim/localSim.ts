@@ -8,9 +8,22 @@ import { AddressInfo } from 'node:net';
  */
 export class LocalSim {
   info = {
-    name: 'Main Room', mode: 2, availableModes: [0, 1, 2, 3, 4], state: 5, fan: 0, fanState: 0, tempUnits: 0,
-    spaceTemp: 26.5, heatSetpoint: 23.9, coolSetpoint: 26.7, coolSetpointMax: 32, coolSetpointMin: 12.8,
-    heatSetpointMax: 29.2, heatSetpointMin: 10, setpointDelta: 2.8, spaceHum: 50,
+    name: 'Main Room',
+    mode: 2,
+    availableModes: [0, 1, 2, 3, 4],
+    state: 5,
+    fan: 0,
+    fanState: 0,
+    tempUnits: 0,
+    spaceTemp: 26.5,
+    heatSetpoint: 23.9,
+    coolSetpoint: 26.7,
+    coolSetpointMax: 32,
+    coolSetpointMin: 12.8,
+    heatSetpointMax: 29.2,
+    heatSetpointMin: 10,
+    setpointDelta: 2.8,
+    spaceHum: 50,
   };
   down = false;
   busyWindowMs = 100;
@@ -22,17 +35,33 @@ export class LocalSim {
     await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', r));
     return (this.server.address() as AddressInfo).port;
   }
-  stop(): Promise<void> { return new Promise((r) => { this.server.closeAllConnections(); this.server.close(() => r()); }); }
+  stop(): Promise<void> {
+    return new Promise((r) => {
+      this.server.closeAllConnections();
+      this.server.close(() => r());
+    });
+  }
 
   private handle(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (this.down) { req.socket.destroy(); return; }
+    if (this.down) {
+      req.socket.destroy();
+      return;
+    }
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       this.requests.push({ method: req.method!, path: req.url!, body: body || undefined });
-      const json = (o: unknown) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
-      if (Date.now() - this.lastWrite < this.busyWindowMs) { res.writeHead(200); res.end('Too many requests'); return; }
-      if (req.method === 'GET' && req.url === '/') return json({ api_ver: 1, type: 'residential', model: 'ONETOUCH', brand: 'DK', firmware: '4.1.6' });
+      const json = (o: unknown) => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(o));
+      };
+      if (Date.now() - this.lastWrite < this.busyWindowMs) {
+        res.writeHead(200);
+        res.end('Too many requests');
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/')
+        return json({ api_ver: 1, type: 'residential', model: 'ONETOUCH', brand: 'DK', firmware: '4.1.6' });
       if (req.method === 'GET' && req.url === '/query/info') return json(this.info);
       if (req.method === 'POST' && req.url === '/control') {
         const p = new URLSearchParams(body);
@@ -40,17 +69,26 @@ export class LocalSim {
         const heat = p.has('heatSetpoint') ? Number(p.get('heatSetpoint')) : this.info.heatSetpoint;
         const cool = p.has('coolSetpoint') ? Number(p.get('coolSetpoint')) : this.info.coolSetpoint;
         const i = this.info;
-        if (heat < i.heatSetpointMin || heat > i.heatSetpointMax || cool < i.coolSetpointMin || cool > i.coolSetpointMax) {
+        if (
+          heat < i.heatSetpointMin ||
+          heat > i.heatSetpointMax ||
+          cool < i.coolSetpointMin ||
+          cool > i.coolSetpointMax
+        ) {
           return json({ error: true, reason: 'setpoint out of range' });
         }
-        if (mode === 3 && cool - heat < i.setpointDelta - 1e-6) return json({ error: true, reason: 'setpoints too close' });
+        if (mode === 3 && cool - heat < i.setpointDelta - 1e-6)
+          return json({ error: true, reason: 'setpoints too close' });
         if (!i.availableModes.includes(mode)) return json({ error: true, reason: 'invalid mode' });
         Object.assign(i, { mode, heatSetpoint: heat, coolSetpoint: cool });
         if (p.has('fan')) i.fan = Number(p.get('fan'));
         this.lastWrite = Date.now();
-        res.writeHead(200); res.end(); return;
+        res.writeHead(200);
+        res.end();
+        return;
       }
-      res.writeHead(404); res.end();
+      res.writeHead(404);
+      res.end();
     });
   }
 }

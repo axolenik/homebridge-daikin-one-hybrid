@@ -15,13 +15,20 @@ export interface FaultInfo {
 
 // Which of Daikin's sheets to read for each unit, in order.
 const SHEETS: Record<string, string[]> = {
-  'Thermostat': ['Thermostat'],
+  Thermostat: ['Thermostat'],
   'Air handler': ['AHU'],
-  'Furnace': ['furnace'],
+  Furnace: ['furnace'],
   'Indoor coil': ['EEV'],
   'Outdoor unit': ['AC & HP', '2-Stage AC'],
 };
-const SHEET_NAME: Record<string, string> = { 'AC & HP': 'heat pump / AC', '2-Stage AC': '2-stage AC', 'AHU': 'air handler', 'furnace': 'furnace', 'EEV': 'indoor coil', 'Thermostat': 'thermostat' };
+const SHEET_NAME: Record<string, string> = {
+  'AC & HP': 'heat pump / AC',
+  '2-Stage AC': '2-stage AC',
+  AHU: 'air handler',
+  furnace: 'furnace',
+  EEV: 'indoor coil',
+  Thermostat: 'thermostat',
+};
 
 /**
  * Look up a code in Daikin's table. The cloud stores codes as decimal numbers; Daikin's table is in hex
@@ -35,7 +42,10 @@ export function describeFault(code: number, unit?: string): FaultInfo | undefine
     const rows = DAIKIN_FAULTS[sheet]?.[hex];
     if (!rows?.length) continue;
     const [message, homeowner, status] = rows[0];
-    const alt = rows.slice(1).map((r) => r[0]).filter((m) => m !== message);
+    const alt = rows
+      .slice(1)
+      .map((r) => r[0])
+      .filter((m) => m !== message);
     return {
       hex,
       message: alt.length ? `${message} (or: ${alt.join('; ')})` : message,

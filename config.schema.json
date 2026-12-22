@@ -4,7 +4,7 @@
   "singular": true,
   "customUi": true,
   "headerDisplay": "Local + cloud control for Daikin ONE touch and ONE+ thermostats. Unofficial; not affiliated with Daikin.",
-  "footerDisplay": "Tip: for instant control that also works without internet, update the thermostat's software, then turn on Settings → Wi-Fi → Local API → On.",
+  "footerDisplay": "Tip: for instant control that also works without internet, update the thermostat's software, then turn on Settings \u2192 Wi-Fi \u2192 Local API \u2192 On.",
   "schema": {
     "type": "object",
     "properties": {
@@ -67,7 +67,7 @@
         "maximum": 300
       },
       "autoGapF": {
-        "title": "Minimum Auto gap (°F)",
+        "title": "Minimum Auto gap (\u00b0F)",
         "type": "integer",
         "enum": [
           3,
@@ -134,7 +134,7 @@
           },
           "separateTiles": {
             "title": "Separate tiles for Circulate Air, One Clean and Emergency Heat",
-            "description": "Off: they sit inside the thermostat; Apple Home's 'Show as Separate Tiles' can still split them at any time. On: each is its own accessory from the start. Can be set before or after adding the bridge to Apple Home; switching it later makes them new accessories (favorites and automations need setting again). Tip: Apple Home puts new accessories in the bridge's room, so put the bridge (any Daikin accessory → Settings → Bridge) in the thermostat's room first.",
+            "description": "Off: they sit inside the thermostat; Apple Home's 'Show as Separate Tiles' can still split them at any time. On: each is its own accessory from the start. Can be set before or after adding the bridge to Apple Home; switching it later makes them new accessories (favorites and automations need setting again). Tip: Apple Home puts new accessories in the bridge's room, so put the bridge (any Daikin accessory \u2192 Settings \u2192 Bridge) in the thermostat's room first.",
             "type": "boolean",
             "default": false
           }
@@ -164,7 +164,7 @@
             ]
           },
           "startMinutes": {
-            "title": "…for at least (minutes)",
+            "title": "\u2026for at least (minutes)",
             "type": "integer",
             "default": 20,
             "minimum": 5,
@@ -205,6 +205,14 @@
         "type": "boolean",
         "default": false,
         "description": "Extra detail in the log. Never includes your password or tokens."
+      },
+      "ignore": {
+        "title": "Thermostats to ignore",
+        "description": "Leave these out of Apple Home (for example another home on the same Daikin account): name, IP address or MAC address.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       }
     }
   }

@@ -31,10 +31,19 @@ export class OutdoorAccessory {
     this.C = api.hap.Characteristic;
     this.hap = api.hap;
     const info = accessory.getService(this.S.AccessoryInformation)!;
-    info.setCharacteristic(this.C.Manufacturer, 'Daikin').setCharacteristic(this.C.Model, 'Outdoor (from Daikin cloud)');
+    info
+      .setCharacteristic(this.C.Manufacturer, 'Daikin')
+      .setCharacteristic(this.C.Model, 'Outdoor (from Daikin cloud)');
     this.build();
-    device.on('update', (s: DeviceSnapshot) => this.render(s));
+    device.on('update', this.onUpdate);
     this.render(device.snap);
+  }
+
+  private readonly onUpdate = (s: DeviceSnapshot): void => this.render(s);
+
+  /** Stop following the thermostat (the accessory was removed). */
+  dispose(): void {
+    this.device.off('update', this.onUpdate);
   }
 
   /** Feature switches changed in the settings screen. */
@@ -60,7 +69,7 @@ export class OutdoorAccessory {
       this.bound.add(key);
       s.getCharacteristic(ch).onGet(() => {
         if (this.cloudDown()) throw this.commError();
-        return s.getCharacteristic(ch).value as CharacteristicValue;
+        return s.getCharacteristic(ch).value;
       });
     }
   }
@@ -78,13 +87,18 @@ export class OutdoorAccessory {
     return new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
   }
 
-  /** The Daikin cloud was reached before and is unreachable now. */
+  /** No cloud reading to show: unreachable now, or never reached (wrong login, not on the account). */
   private cloudDown(): boolean {
-    const s = this.device.snap;
-    return this.device.hasCloud && !s.cloudOk && !!s.extrasUpdatedAt;
+    return outdoorUnavailable(this.device.hasCloud, this.device.snap);
   }
 
-  private ensure(current: Svc | undefined, want: boolean, type: typeof Svc.TemperatureSensor, name: string, subtype: string): Svc | undefined {
+  private ensure(
+    current: Svc | undefined,
+    want: boolean,
+    type: typeof Svc.TemperatureSensor,
+    name: string,
+    subtype: string,
+  ): Svc | undefined {
     const existing = current ?? this.accessory.getServiceById(type, subtype);
     if (!want) {
       if (existing) this.accessory.removeService(existing);
@@ -128,10 +142,18 @@ export class OutdoorAccessory {
       if (a) {
         this.aq.updateCharacteristic(C.AirQuality, a.aqi !== undefined ? aqiToHomeKit(a.aqi) : levelToHomeKit(a.level));
         if (a.pm25 !== undefined) this.aq.updateCharacteristic(C.PM2_5Density, Math.min(1000, a.pm25));
-        if (a.ozone !== undefined) this.aq.updateCharacteristic(C.OzoneDensity, Math.min(1000, ozonePpbToUgm3(a.ozone)));
+        if (a.ozone !== undefined)
+          this.aq.updateCharacteristic(C.OzoneDensity, Math.min(1000, ozonePpbToUgm3(a.ozone)));
       }
     }
     // Back from an outage: push the values again so the tile leaves "No Response" at once.
-    if (restored) for (const [s, ch] of this.items()) s.getCharacteristic(ch).updateValue(s.getCharacteristic(ch).value as CharacteristicValue);
+    if (restored)
+      for (const [s, ch] of this.items())
+        s.getCharacteristic(ch).updateValue(s.getCharacteristic(ch).value as CharacteristicValue);
   }
+}
+
+/** Outdoor values come only from the cloud: without a reading the tile answers "No Response" instead of 0°. */
+export function outdoorUnavailable(hasCloud: boolean, s: { cloudOk?: boolean; extrasUpdatedAt?: number }): boolean {
+  return !hasCloud || !s.cloudOk || !s.extrasUpdatedAt;
 }

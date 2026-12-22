@@ -1,7 +1,13 @@
 import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
 import { readFileSync, unwatchFile, watchFile } from 'node:fs';
 import { DeviceStore } from './pairing.js';
-import { ThermostatAccessory, Features, SeparablePart, dropStaleHumidity, HUMIDITY_ID_VERSION } from './accessory/thermostatAccessory.js';
+import {
+  ThermostatAccessory,
+  Features,
+  SeparablePart,
+  dropStaleHumidity,
+  HUMIDITY_ID_VERSION,
+} from './accessory/thermostatAccessory.js';
 import { OutdoorAccessory } from './accessory/outdoorAccessory.js';
 import { CloudDevice, CloudSession } from './cloud/cloudClient.js';
 import { ThermostatDevice } from './core/device.js';
@@ -11,24 +17,72 @@ import { HybridConfig, PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { settingsFrom } from './core/autoClean.js';
 import { HistoryLog, historyFile } from './core/history.js';
 
-interface Ctx { mac?: string; cloudId?: string; host?: string; model?: string; firmware?: string; name?: string }
+interface Ctx {
+  mac?: string;
+  cloudId?: string;
+  host?: string;
+  model?: string;
+  firmware?: string;
+  name?: string;
+}
 
 const STARTUP_WAIT_MS = 6000;
 const CLOUD_LIST_RETRY_MS = 5 * 60_000;
-const norm = (s: string | undefined): string => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+/** Names compared loosely: case, spaces and punctuation don't matter ("Main Room" = "main-room"). */
+export const norm = (s: string | undefined): string => (s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Does one of the user's "ignore" entries name this thermostat (by name, IP address, MAC address or Daikin id)? */
+export function isIgnored(
+  ignore: string[] | undefined,
+  t: { name?: string; host?: string; mac?: string; cloudId?: string },
+): boolean {
+  const mac = (s?: string) => (s ?? '').toLowerCase().replace(/[^0-9a-f]/g, '');
+  return (ignore ?? []).some((raw) => {
+    const e = raw.trim();
+    if (!e) return false;
+    if (t.host && e.toLowerCase() === t.host.toLowerCase()) return true;
+    if (t.cloudId && e === t.cloudId) return true;
+    if (t.mac && mac(e).length === 12 && mac(e) === mac(t.mac)) return true;
+    return !!t.name && norm(e) === norm(t.name);
+  });
+}
+
+/** The cached thermostat accessory for these details: same MAC, same cloud id, or the same uuid. */
+export function findCachedThermostat(
+  cached: PlatformAccessory[],
+  ctx: Ctx,
+  uuid: string,
+): PlatformAccessory | undefined {
+  return cached.find((a) => {
+    const c = a.context as Ctx & { partOf?: string; kind?: string };
+    if (c.partOf || c.kind === 'outdoor') return false;
+    return a.UUID === uuid || (!!ctx.mac && c.mac === ctx.mac) || (!!ctx.cloudId && c.cloudId === ctx.cloudId);
+  });
+}
 
 /** Names used in the log, matching the settings screen. */
 const FEATURE_LABELS: Record<string, string> = {
-  fan: 'Circulate Air', emergencyHeatSwitch: 'Emergency Heat', outdoorSensors: 'Outdoor temperature and humidity',
-  airQuality: 'Air quality', filter: 'Air filter reminder', humidity: 'Humidity target', oneClean: 'One Clean',
-  filterResetSwitch: 'Reset Filter switch', problemAlert: 'System Problem alert', stateSensors: 'Heating / Cooling / Fan Running sensors',
-  separateTiles: 'Separate tiles', cloudNoResponse: 'Show No Response when the cloud is down',
+  fan: 'Circulate Air',
+  emergencyHeatSwitch: 'Emergency Heat',
+  outdoorSensors: 'Outdoor temperature and humidity',
+  airQuality: 'Air quality',
+  filter: 'Air filter reminder',
+  humidity: 'Humidity target',
+  oneClean: 'One Clean',
+  filterResetSwitch: 'Reset Filter switch',
+  problemAlert: 'System Problem alert',
+  stateSensors: 'Heating / Cooling / Fan Running sensors',
+  separateTiles: 'Separate tiles',
+  cloudNoResponse: 'Show No Response when the cloud is down',
 };
 
 export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
   private readonly cfg: HybridConfig;
   private readonly cached = new Map<string, PlatformAccessory>();
-  private readonly devices = new Map<string, { device: ThermostatDevice; acc: ThermostatAccessory; outdoor?: OutdoorAccessory }>(); // key: UUID
+  private readonly devices = new Map<
+    string,
+    { device: ThermostatDevice; acc: ThermostatAccessory; outdoor?: OutdoorAccessory; parent: PlatformAccessory }
+  >(); // key: UUID
   private discovery?: ThermostatDiscovery;
   private cloud?: CloudSession;
   private cloudDevices: CloudDevice[] = [];
@@ -36,8 +90,12 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
   private readonly features: Features;
   private store?: DeviceStore;
 
-  constructor(readonly log: Logging, config: PlatformConfig, readonly api: API) {
-    this.cfg = config as HybridConfig;
+  constructor(
+    readonly log: Logging,
+    config: PlatformConfig,
+    readonly api: API,
+  ) {
+    this.cfg = config;
     this.features = featuresFrom(this.cfg);
     api.on('didFinishLaunching', () => {
       this.launch().catch((e) => this.log.error(`Start-up failed: ${(e as Error).message}`));
@@ -66,14 +124,26 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     this.store.clearPairing(); // tidy data left by early test builds
     const hasLogin = !!(this.cfg.email && this.cfg.password);
     if (hasLogin) {
-      this.cloud = new CloudSession({ email: this.cfg.email!, password: this.cfg.password!, storageDir: this.api.user.storagePath(), log: this.dlog });
+      this.cloud = new CloudSession({
+        email: this.cfg.email!,
+        password: this.cfg.password!,
+        storageDir: this.api.user.storagePath(),
+        log: this.dlog,
+      });
     } else {
       this.log.info('No Daikin login set: running local-only (outdoor, air quality and One Clean need the cloud).');
     }
 
     if (this.cfg.discovery !== false) {
       this.discovery = new ThermostatDiscovery();
-      this.discovery.on('found', (t: FoundThermostat) => { if (this.ready) this.onFound(t); });
+      this.discovery.on('found', (t: FoundThermostat) => {
+        if (!this.ready) return;
+        try {
+          this.onFound(t);
+        } catch (e) {
+          this.log.error(`Adding a found thermostat failed: ${(e as Error).message}`);
+        }
+      });
       this.discovery.start();
     }
 
@@ -85,7 +155,9 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     for (const m of this.cfg.devices ?? []) {
       if (!m.host) continue;
       let name = m.cloudName ?? m.host;
-      try { name = (await new LocalClient(m.host, m.port ?? 80).getInfo()).name || name; } catch (e) {
+      try {
+        name = (await new LocalClient(m.host, m.port ?? 80).getInfo()).name || name;
+      } catch (e) {
         this.log.warn(`Manual thermostat ${m.host}: ${(e as Error).message}`);
       }
       manual.push({ host: m.host, port: m.port ?? 80, name: m.cloudName ?? name });
@@ -96,13 +168,19 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     for (const t of found) this.onFound(t);
     for (const c of this.cloudDevices) this.ensureCloudDevice(c);
     this.restoreUnmatched();
+    this.warnUnpaired();
 
     if (this.devices.size === 0) {
-      this.log.warn('No Daikin ONE thermostat found yet. Make sure the Local API is ON on the thermostat ' +
-        '(update its software, then Settings → Wi-Fi → Local API → On) or enter your Daikin login. Discovery keeps listening.');
+      this.log.warn(
+        'No Daikin ONE thermostat found yet. Make sure the Local API is ON on the thermostat ' +
+          '(update its software, then Settings → Wi-Fi → Local API → On) or enter your Daikin login. Discovery keeps listening.',
+      );
     }
     if (this.cloud && this.cloudDevices.length === 0) {
-      setTimeout(() => void this.retryCloudList(), CLOUD_LIST_RETRY_MS);
+      setTimeout(
+        () => void this.retryCloudList().catch((e: Error) => this.log.error(`Daikin cloud retry failed: ${e.message}`)),
+        CLOUD_LIST_RETRY_MS,
+      );
     }
     this.watchSettings();
   }
@@ -133,8 +211,14 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
         const changed = (Object.keys(next) as (keyof Features)[]).filter((k) => next[k] !== this.features[k]);
         if (changed.length === 0) return;
         Object.assign(this.features, next);
-        this.devices.forEach((d) => { d.acc.refresh(); d.outdoor?.refresh(); });
-        this.log.info(`Settings applied without restart: ${changed.map((k) => `${FEATURE_LABELS[k] ?? k} ${next[k] ? 'on' : 'off'}`).join(', ')}`);
+        this.devices.forEach((d) => {
+          d.acc.refresh();
+          d.outdoor?.refresh();
+          this.syncOutdoor(d);
+        });
+        this.log.info(
+          `Settings applied without restart: ${changed.map((k) => `${FEATURE_LABELS[k] ?? k} ${next[k] ? 'on' : 'off'}`).join(', ')}`,
+        );
       } catch (e) {
         this.log.debug(`settings watch: ${(e as Error).message}`);
       }
@@ -153,13 +237,18 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     if (!want) return;
     this.gapApplied.add(device);
     if (Math.abs(core.deadband - want) < 0.05) return;
-    device.setDeadband(want).catch((e) => this.log.warn(`${device.label}: could not set the Auto gap: ${(e as Error).message}`));
+    device
+      .setDeadband(want)
+      .catch((e) => this.log.warn(`${device.label}: could not set the Auto gap: ${(e as Error).message}`));
   }
 
   private downSince = new Map<string, number>();
   private since(uuid: string, side: string, ok: boolean): number | undefined {
     const k = `${uuid}:${side}`;
-    if (ok) { this.downSince.delete(k); return undefined; }
+    if (ok) {
+      this.downSince.delete(k);
+      return undefined;
+    }
     if (!this.downSince.has(k)) this.downSince.set(k, Date.now());
     return this.downSince.get(k);
   }
@@ -180,7 +269,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       route: s.coreSource,
       localDownSince: this.since(uuid, 'local', s.localOk || !device.hasLocal),
       cloudDownSince: this.since(uuid, 'cloud', s.cloudOk || !device.hasCloud),
-      gapF: s.core ? Math.round(s.core.deadband * 9 / 5) : undefined,
+      gapF: s.core ? Math.round((s.core.deadband * 9) / 5) : undefined,
       filter: x.filter,
       service: x.service,
       equipment: x.equipment,
@@ -202,7 +291,9 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     if (!this.cloud) return;
     try {
       this.cloudDevices = await this.cloud.devices();
-      this.log.info(`Daikin cloud: ${this.cloudDevices.length} thermostat(s) on the account (${this.cloud.activeHost === 'skyport' ? 'new Skyport server, read-only for now' : 'Daikin server'}).`);
+      this.log.info(
+        `Daikin cloud: ${this.cloudDevices.length} thermostat(s) on the account (${this.cloud.activeHost === 'skyport' ? 'new Skyport server, read-only for now' : 'Daikin server'}).`,
+      );
     } catch (e) {
       this.log.warn(`Daikin cloud: ${(e as Error).message}`);
     }
@@ -212,7 +303,10 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     await this.loadCloudDevices();
     if (this.cloudDevices.length === 0) {
       const wait = Math.max(CLOUD_LIST_RETRY_MS, (this.cloud?.loginBlockedUntil ?? 0) - Date.now() + 1000);
-      setTimeout(() => void this.retryCloudList(), wait);
+      setTimeout(
+        () => void this.retryCloudList().catch((e: Error) => this.log.error(`Daikin cloud retry failed: ${e.message}`)),
+        wait,
+      );
       return;
     }
     for (const c of this.cloudDevices) this.ensureCloudDevice(c);
@@ -220,11 +314,16 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
 
   /** A thermostat answered on the LAN (startup, re-announcement or IP change). */
   private onFound(t: FoundThermostat): void {
+    if (this.ignored(t)) return;
     // Already known by MAC or host → maybe a new IP.
     for (const [uuid, d] of this.devices) {
       const ctx = d.acc.accessory.context as Ctx;
       if ((t.mac && ctx.mac === t.mac) || (!ctx.mac && ctx.host === t.host)) {
-        if (ctx.host !== t.host || (t.mac && !ctx.mac)) { ctx.host = t.host; ctx.mac ??= t.mac; this.persist(d.acc.accessory); }
+        if (ctx.host !== t.host || (t.mac && !ctx.mac)) {
+          ctx.host = t.host;
+          ctx.mac ??= t.mac;
+          this.persist(d.acc.accessory);
+        }
         d.device.attachLocal(new LocalClient(t.host, t.port));
         void uuid;
         return;
@@ -236,16 +335,29 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     const match = byName ?? (cloudOnly.length === 1 && this.discoveredCount() === 1 ? cloudOnly[0] : undefined);
     if (match) {
       const ctx = match.acc.accessory.context as Ctx;
-      Object.assign(ctx, { mac: t.mac, host: t.host, model: ctx.model ?? t.model, firmware: t.firmware ?? ctx.firmware });
+      Object.assign(ctx, {
+        mac: t.mac,
+        host: t.host,
+        model: ctx.model ?? t.model,
+        firmware: t.firmware ?? ctx.firmware,
+      });
       this.persist(match.acc.accessory);
       match.device.attachLocal(new LocalClient(t.host, t.port));
       return;
     }
     // New thermostat: pair with an unclaimed cloud device of the same name (or the only one) if any.
-    const claimed = new Set([...this.devices.values()].map((d) => (d.acc.accessory.context as Ctx).cloudId).filter(Boolean));
+    const claimed = new Set(
+      [...this.devices.values()].map((d) => (d.acc.accessory.context as Ctx).cloudId).filter(Boolean),
+    );
     const free = this.cloudDevices.filter((c) => !claimed.has(c.id));
-    const cloud = free.find((c) => norm(c.name) === norm(t.name)) ?? (free.length === 1 && this.discoveredCount() === 1 ? free[0] : undefined);
-    this.create({ mac: t.mac, host: t.host, model: t.model, firmware: t.firmware, name: t.name, cloudId: cloud?.id }, t, cloud);
+    const cloud =
+      free.find((c) => norm(c.name) === norm(t.name)) ??
+      (free.length === 1 && this.discoveredCount() === 1 ? free[0] : undefined);
+    this.create(
+      { mac: t.mac, host: t.host, model: t.model, firmware: t.firmware, name: t.name, cloudId: cloud?.id },
+      t,
+      cloud,
+    );
   }
 
   private discoveredCount(): number {
@@ -254,13 +366,20 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
   }
 
   private ensureCloudDevice(c: CloudDevice): void {
+    if (this.ignored({ name: c.name, cloudId: c.id })) return;
     for (const d of this.devices.values()) {
       const ctx = d.acc.accessory.context as Ctx;
-      if (ctx.cloudId === c.id) { this.attachCloud(d.device, c); return; }
+      if (ctx.cloudId === c.id) {
+        this.attachCloud(d.device, c);
+        return;
+      }
     }
     // Local device with the same name and no cloud yet?
-    const local = [...this.devices.values()].find((d) => !d.device.hasCloud && norm((d.acc.accessory.context as Ctx).name) === norm(c.name))
-      ?? (() => {
+    const local =
+      [...this.devices.values()].find(
+        (d) => !d.device.hasCloud && norm((d.acc.accessory.context as Ctx).name) === norm(c.name),
+      ) ??
+      (() => {
         const noCloud = [...this.devices.values()].filter((d) => !d.device.hasCloud);
         return this.cloudDevices.length === 1 && noCloud.length === 1 ? noCloud[0] : undefined;
       })();
@@ -278,34 +397,82 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
   }
 
   /** Cached accessories that nothing matched yet: keep them (no churn), wire up what we can, and say so. */
+  private readonly ignoreLogged = new Set<string>();
+  private ignored(t: { name?: string; host?: string; mac?: string; cloudId?: string }): boolean {
+    if (!isIgnored(this.cfg.ignore, t)) return false;
+    const key = t.mac ?? t.cloudId ?? t.host ?? t.name ?? '';
+    if (!this.ignoreLogged.has(key)) {
+      this.ignoreLogged.add(key);
+      this.log.info(`Ignoring "${t.name ?? t.host}" (listed under "Thermostats to ignore").`);
+    }
+    return true;
+  }
+
+  /** Take a thermostat out of Apple Home, with its separate tiles and its Outdoor accessory. */
+  private removeThermostat(acc: PlatformAccessory, ignored = true): void {
+    const outdoorUuid = this.api.hap.uuid.generate(`daikin-one-hybrid:outdoor:${acc.UUID}`);
+    const gone = [...this.cached.values()].filter(
+      (a) => a.UUID === acc.UUID || a.UUID === outdoorUuid || (a.context as { partOf?: string }).partOf === acc.UUID,
+    );
+    this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, gone);
+    for (const a of gone) this.cached.delete(a.UUID);
+    if (ignored) this.log.info(`"${acc.displayName}" removed from Apple Home (listed under "Thermostats to ignore").`);
+  }
+
+  /** Several thermostats on each side that could not be paired by name: say how to pair them. */
+  private warnUnpaired(): void {
+    const all = [...this.devices.values()];
+    const localOnly = all.filter((d) => d.device.hasLocal && !d.device.hasCloud).map((d) => d.parent.displayName);
+    const cloudOnly = all.filter((d) => !d.device.hasLocal && d.device.hasCloud).map((d) => d.parent.displayName);
+    if (localOnly.length === 0 || cloudOnly.length === 0) return;
+    this.log.warn(
+      `Could not pair by name: on the network ${localOnly.map((n) => `"${n}"`).join(', ')}; in the Daikin account ` +
+        `${cloudOnly.map((n) => `"${n}"`).join(', ')}. If these are the same thermostats, add each one under ` +
+        '"Manual thermostat addresses" with its IP address and its name in the Daikin app, or rename it to match.',
+    );
+  }
+
   private restoreUnmatched(): void {
     for (const acc of this.cached.values()) {
       if (this.devices.has(acc.UUID)) continue;
       if ((acc.context as { kind?: string }).kind === 'outdoor') continue; // created with its thermostat
       if ((acc.context as { partOf?: string }).partOf) continue; // a separate tile, managed by its thermostat
       const ctx = acc.context as Ctx;
+      if (this.ignored(ctx)) {
+        this.removeThermostat(acc);
+        continue;
+      }
       const cloud = this.cloudDevices.find((c) => c.id === ctx.cloudId);
       if (ctx.host || cloud) {
         this.create(ctx, ctx.host ? { host: ctx.host, port: 80, name: ctx.name ?? ctx.host } : undefined, cloud, acc);
       } else {
-        this.log.warn(`"${acc.displayName}" is not reachable yet (local or cloud). Keeping it; it will reconnect when found.`);
+        this.log.warn(
+          `"${acc.displayName}" is not reachable yet (local or cloud). Keeping it; it will reconnect when found.`,
+        );
       }
     }
   }
 
-  private create(ctx: Ctx, local: FoundThermostat | undefined, cloud: CloudDevice | undefined, existing?: PlatformAccessory): void {
+  private create(
+    ctx: Ctx,
+    local: FoundThermostat | undefined,
+    cloud: CloudDevice | undefined,
+    existing?: PlatformAccessory,
+  ): void {
     // Stable identity: reuse any cached accessory with the same MAC or cloud id.
-    let acc = existing ?? [...this.cached.values()].find((a) => {
-      const c = a.context as Ctx;
-      return (ctx.mac && c.mac === ctx.mac) || (ctx.cloudId && c.cloudId === ctx.cloudId);
-    });
+    // A thermostat added by address has no MAC or cloud id: its cached accessory is the one with the same
+    // uuid (made from the address), which must be reused, never registered a second time.
+    const newUuid = this.api.hap.uuid.generate(`daikin-one-hybrid:${ctx.mac ?? ctx.cloudId ?? ctx.host}`);
+    let acc = existing ?? findCachedThermostat([...this.cached.values()], ctx, newUuid);
     const isNew = !acc;
-    if (!acc) {
-      const uuid = this.api.hap.uuid.generate(`daikin-one-hybrid:${ctx.mac ?? ctx.cloudId ?? ctx.host}`);
-      acc = new this.api.platformAccessory(ctx.name ?? 'Thermostat', uuid, this.api.hap.Categories.THERMOSTAT);
-    }
+    if (!acc)
+      acc = new this.api.platformAccessory(ctx.name ?? 'Thermostat', newUuid, this.api.hap.Categories.THERMOSTAT);
     if (this.devices.has(acc.UUID)) return;
-    acc.context = { ...(acc.context as Ctx), ...stripUndef(ctx), ...(isNew ? { humidityIdVersion: HUMIDITY_ID_VERSION } : {}) };
+    acc.context = {
+      ...(acc.context as Ctx),
+      ...stripUndef(ctx),
+      ...(isNew ? { humidityIdVersion: HUMIDITY_ID_VERSION } : {}),
+    };
     const label = acc.displayName;
     const device = new ThermostatDevice({
       label,
@@ -322,41 +489,69 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       settings: settingsFrom(this.cfg.oneCleanAuto),
       faultSeen: () => this.store?.faultSeen(uuid),
       saveFaultSeen: (at) => this.store?.saveFaultSeen(uuid, at),
-      partHost: (part, name, mode) => this.partHost(acc!, part, name, mode),
+      partHost: (part, name, mode) => this.partHost(acc, part, name, mode),
     });
     const history = new HistoryLog(historyFile(this.api.user.storagePath(), uuid), (m) => this.dlog.debug(m));
-    const outdoor = this.createOutdoor(acc, device);
     const accRef = acc;
     let lastSample = 0;
+    device.once('unsupported', () => {
+      if (device.hasLocal) return;
+      this.log.warn(
+        `"${accRef.displayName}" on the Daikin account is not a Daikin ONE thermostat (for example a mini-split): skipped.`,
+      );
+      device.stop();
+      this.devices.delete(accRef.UUID);
+      this.removeThermostat(accRef, false);
+    });
     device.on('update', (s: typeof device.snap) => {
       // One history row per cloud reading (about every 3 minutes), with the local values of that moment.
       if (s.extrasUpdatedAt && s.extrasUpdatedAt !== lastSample && s.cloudOk) {
         lastSample = s.extrasUpdatedAt;
-        const x = s.extras; const c = s.core; const ai = x.aqIndoor; const ao = x.aqOutdoor;
+        const x = s.extras;
+        const c = s.core;
+        const ai = x.aqIndoor;
+        const ao = x.aqOutdoor;
         history.add({
-          t: Date.now(), it: c?.indoorTemp, ih: c?.indoorHum, ot: x.outdoorTemp, oh: x.outdoorHum,
-          aq: ai?.level, pl: ai?.particlesLevel, pv: ai?.particles, vl: ai?.vocLevel, vv: ai?.voc,
-          oa: ao?.aqi, op: ao?.pm25, fan: c?.fan, run: c?.running,
-          oc: x.oneCleanActive ? 1 : 0, ocBy: handler.oneCleanBy, ocAuto: handler.oneCleanAuto ? 1 : 0,
-          hd: x.system?.heatPumpHeatDemand, cd: x.system?.heatPumpCoolDemand, ut: x.system?.outdoorUnitTemp,
+          t: Date.now(),
+          it: c?.indoorTemp,
+          ih: c?.indoorHum,
+          ot: x.outdoorTemp,
+          oh: x.outdoorHum,
+          aq: ai?.level,
+          pl: ai?.particlesLevel,
+          pv: ai?.particles,
+          vl: ai?.vocLevel,
+          vv: ai?.voc,
+          oa: ao?.aqi,
+          op: ao?.pm25,
+          fan: c?.fan,
+          run: c?.running,
+          oc: x.oneCleanActive ? 1 : 0,
+          ocBy: handler.oneCleanBy,
+          ocAuto: handler.oneCleanAuto ? 1 : 0,
+          hd: x.system?.heatPumpHeatDemand,
+          cd: x.system?.heatPumpCoolDemand,
+          ut: x.system?.outdoorUnitTemp,
           qa: x.system?.quietActive === undefined ? undefined : x.system.quietActive ? 1 : 0,
         });
       }
-      this.saveStatus(accRef.UUID, accRef.displayName, device, accRef.context as Ctx);
+      this.saveStatus(accRef.UUID, accRef.displayName, device, accRef.context);
       this.applyGap(device);
     });
-    this.devices.set(acc.UUID, { device, acc: handler, outdoor });
+    const entry = { device, acc: handler, parent: acc } as {
+      device: ThermostatDevice;
+      acc: ThermostatAccessory;
+      outdoor?: OutdoorAccessory;
+      parent: PlatformAccessory;
+    };
+    this.devices.set(acc.UUID, entry);
     this.cached.set(acc.UUID, acc);
     if (isNew) {
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
     } else {
       this.api.updatePlatformAccessories([acc]);
     }
-    if (outdoor) {
-      if (!this.cached.has(outdoor.accessory.UUID)) this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [outdoor.accessory]);
-      else this.api.updatePlatformAccessories([outdoor.accessory]);
-      this.cached.set(outdoor.accessory.UUID, outdoor.accessory);
-    }
+    this.syncOutdoor(entry);
     const routes = [local ? `local ${local.host}` : null, cloud ? 'cloud' : null].filter(Boolean).join(' + ');
     this.log.info(`${label}: ${isNew ? 'added' : 'restored'} (${routes || 'waiting for connection'})`);
     device.start();
@@ -366,7 +561,12 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
    * Circulate Air, One Clean and Emergency Heat in their own accessory (Features.separateTiles), created when first
    * needed and removed again when the option is off or the part is not wanted.
    */
-  private partHost(thermo: PlatformAccessory, part: SeparablePart, name: string, mode: 'get' | 'drop' | 'peek'): PlatformAccessory | undefined {
+  private partHost(
+    thermo: PlatformAccessory,
+    part: SeparablePart,
+    name: string,
+    mode: 'get' | 'drop' | 'peek',
+  ): PlatformAccessory | undefined {
     const id = (thermo.context as Ctx).mac ?? (thermo.context as Ctx).cloudId ?? thermo.UUID;
     const uuid = this.api.hap.uuid.generate(`daikin-one-hybrid:${id}:${part}`);
     const cached = this.cached.get(uuid);
@@ -380,11 +580,16 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       return undefined;
     }
     if (cached) return cached;
-    const category = part === 'fan' ? this.api.hap.Categories.FAN
-      : part === 'oneclean-ap' ? this.api.hap.Categories.AIR_PURIFIER : this.api.hap.Categories.SWITCH;
+    const category =
+      part === 'fan'
+        ? this.api.hap.Categories.FAN
+        : part === 'oneclean-ap'
+          ? this.api.hap.Categories.AIR_PURIFIER
+          : this.api.hap.Categories.SWITCH;
     const acc = new this.api.platformAccessory(name, uuid, category);
     acc.context = { partOf: thermo.UUID };
-    acc.getService(this.api.hap.Service.AccessoryInformation)!
+    acc
+      .getService(this.api.hap.Service.AccessoryInformation)!
       .setCharacteristic(this.api.hap.Characteristic.Manufacturer, 'Daikin')
       .setCharacteristic(this.api.hap.Characteristic.Model, `${name} (${thermo.displayName})`);
     this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
@@ -397,10 +602,39 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
    * Outdoor readings (Daikin cloud) as their own accessory, so they can go in another room. Only with a Daikin
    * login and when outdoor or air-quality readings are switched on.
    */
+  /** Add or remove the Outdoor accessory so it matches the login and the feature switches. */
+  private syncOutdoor(d: { device: ThermostatDevice; outdoor?: OutdoorAccessory; parent: PlatformAccessory }): void {
+    const want = !!this.cloud && (this.features.outdoorSensors || this.features.airQuality);
+    const uuid = this.api.hap.uuid.generate(`daikin-one-hybrid:outdoor:${d.parent.UUID}`);
+    if (!want) {
+      d.outdoor?.dispose();
+      d.outdoor = undefined;
+      const cached = this.cached.get(uuid);
+      if (cached) {
+        this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [cached]);
+        this.cached.delete(uuid);
+        this.log.info(`${d.parent.displayName}: Outdoor accessory removed (outdoor and air quality are off).`);
+      }
+      return;
+    }
+    if (d.outdoor) return;
+    d.outdoor = this.createOutdoor(d.parent, d.device);
+    if (!d.outdoor) return;
+    if (!this.cached.has(uuid)) this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [d.outdoor.accessory]);
+    else this.api.updatePlatformAccessories([d.outdoor.accessory]);
+    this.cached.set(uuid, d.outdoor.accessory);
+  }
+
   private createOutdoor(parent: PlatformAccessory, device: ThermostatDevice): OutdoorAccessory | undefined {
     if (!this.cloud || !(this.features.outdoorSensors || this.features.airQuality)) return undefined;
     const uuid = this.api.hap.uuid.generate(`daikin-one-hybrid:outdoor:${parent.UUID}`);
-    const acc = this.cached.get(uuid) ?? new this.api.platformAccessory('Outdoor', uuid, this.api.hap.Categories.SENSOR);
+    const acc =
+      this.cached.get(uuid) ??
+      new this.api.platformAccessory(
+        this.devices.size > 1 || this.cloudDevices.length > 1 ? `${parent.displayName} Outdoor` : 'Outdoor',
+        uuid,
+        this.api.hap.Categories.SENSOR,
+      );
     acc.context = { kind: 'outdoor', parent: parent.UUID };
     return new OutdoorAccessory(this.api, acc, device, this.features);
   }
@@ -435,4 +669,3 @@ export function featuresFrom(cfg: HybridConfig): Features {
 
 /** Minimum Auto gap choices (°F) and the °C values Daikin uses for them. */
 const GAP_C: Record<number, number> = { 3: 1.7, 4: 2.2, 5: 2.8 };
-

@@ -6,13 +6,24 @@ import { aqiToHomeKit, levelToHomeKit } from '../src/accessory/thermostatAccesso
 // Real values recorded on 2026-12-21, checked against the Daikin app at the same time:
 // indoor "action recommended · change filter" (particles green, chemicals orange), outdoor "moderate · AQI 53".
 const live = {
-  aqIndoorAvailable: true, aqIndoorLevel: 2, aqIndoorValue: 88, aqIndoorParticlesValue: 200, aqIndoorParticlesLevel: 1,
-  aqIndoorVOCValue: 294, aqIndoorVOCLevel: 2,
-  aqOutdoorAvailable: true, aqOutdoorLevel: 1, aqOutdoorValue: 53, aqOutdoorParticles: 10, aqOutdoorOzone: 17,
-  alertMediaAirFilterActive: true, alertMediaAirFilterDays: 678, alertMediaAirFilterDaysLimit: 186,
+  aqIndoorAvailable: true,
+  aqIndoorLevel: 2,
+  aqIndoorValue: 88,
+  aqIndoorParticlesValue: 200,
+  aqIndoorParticlesLevel: 1,
+  aqIndoorVOCValue: 294,
+  aqIndoorVOCLevel: 2,
+  aqOutdoorAvailable: true,
+  aqOutdoorLevel: 1,
+  aqOutdoorValue: 53,
+  aqOutdoorParticles: 10,
+  aqOutdoorOzone: 17,
+  alertMediaAirFilterActive: true,
+  alertMediaAirFilterDays: 678,
+  alertMediaAirFilterDaysLimit: 186,
 };
 
-test('indoor air quality uses Daikin\'s own rating and never its relative index as PM2.5/VOC', () => {
+test("indoor air quality uses Daikin's own rating and never its relative index as PM2.5/VOC", () => {
   const x = cloudToExtras(live);
   assert.equal(x.aqIndoor?.level, 2);
   assert.equal(x.aqIndoor?.particlesLevel, 1); // particles 200 = moderate

@@ -12,17 +12,31 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function fakeCloud(data: Record<string, unknown>) {
   const writes: Record<string, unknown>[] = [];
   const session = {
-    activeHost: 'legacy', canWrite: true, loginBlockedUntil: 0,
+    activeHost: 'legacy',
+    canWrite: true,
+    loginBlockedUntil: 0,
     data: async () => ({ ...data }),
-    write: async (_id: string, patch: Record<string, unknown>) => { writes.push(patch); Object.assign(data, patch); },
+    write: async (_id: string, patch: Record<string, unknown>) => {
+      writes.push(patch);
+      Object.assign(data, patch);
+    },
     devices: async () => [],
   } as unknown as CloudSession;
   return { session, writes };
 }
 
 const cloudData = () => ({
-  mode: 2, tempIndoor: 26.4, humIndoor: 52, hspHome: 23.9, cspHome: 26.7, schedEnabled: false, equipmentStatus: 5,
-  tempOutdoor: 23, humOutdoor: 74, modeEmHeatAvailable: true, tempDeltaMin: 2.8,
+  mode: 2,
+  tempIndoor: 26.4,
+  humIndoor: 52,
+  hspHome: 23.9,
+  cspHome: 26.7,
+  schedEnabled: false,
+  equipmentStatus: 5,
+  tempOutdoor: 23,
+  humOutdoor: 74,
+  modeEmHeatAvailable: true,
+  tempDeltaMin: 2.8,
 });
 
 test('local client: reads, writes (empty 200), refusals, and spacing after writes', async () => {
@@ -34,10 +48,15 @@ test('local client: reads, writes (empty 200), refusals, and spacing after write
     await c.control({ mode: 2, heatSetpoint: 23.9, coolSetpoint: 27.2 });
     // immediate read is queued past the busy window instead of hitting "Too many requests"
     assert.equal((await c.getInfo()).coolSetpoint, 27.2);
-    await assert.rejects(c.control({ mode: 2, heatSetpoint: 23.9, coolSetpoint: 40 }), (e: unknown) => e instanceof LocalApiError && !e.transient);
+    await assert.rejects(
+      c.control({ mode: 2, heatSetpoint: 23.9, coolSetpoint: 40 }),
+      (e: unknown) => e instanceof LocalApiError && !e.transient,
+    );
     sim.down = true;
     await assert.rejects(c.getInfo(), (e: unknown) => e instanceof LocalApiError && e.transient);
-  } finally { await sim.stop(); }
+  } finally {
+    await sim.stop();
+  }
 });
 
 test('local client: "Too many requests" is detected as a transient error', async () => {
@@ -48,7 +67,9 @@ test('local client: "Too many requests" is detected as a transient error', async
     const c = new LocalClient('127.0.0.1', port, { postWriteGapMs: 0, minGapMs: 0 });
     await c.control({ mode: 2, heatSetpoint: 23.9, coolSetpoint: 27 });
     await assert.rejects(c.getInfo(), /busy/);
-  } finally { await sim.stop(); }
+  } finally {
+    await sim.stop();
+  }
 });
 
 test('device: local first, automatic failover to the cloud and back', async () => {
@@ -57,8 +78,12 @@ test('device: local first, automatic failover to the cloud and back', async () =
   const { session, writes } = fakeCloud(cloudData());
   let lost = 0;
   const d = new ThermostatDevice({
-    label: 'Main Room', local: new LocalClient('127.0.0.1', port, { timeoutMs: 300, postWriteGapMs: 150 }),
-    cloud: { session, deviceId: 'abc', name: 'Main Room' }, log: quiet, writeDebounceMs: 50, onLocalLost: () => lost++,
+    label: 'Main Room',
+    local: new LocalClient('127.0.0.1', port, { timeoutMs: 300, postWriteGapMs: 150 }),
+    cloud: { session, deviceId: 'abc', name: 'Main Room' },
+    log: quiet,
+    writeDebounceMs: 50,
+    onLocalLost: () => lost++,
   });
   try {
     await d.pollLocal();
@@ -89,7 +114,10 @@ test('device: local first, automatic failover to the cloud and back', async () =
     await wait(200);
     await d.pollLocal();
     assert.equal(d.snap.coreSource, 'local');
-  } finally { d.stop(); await sim.stop(); }
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
 });
 
 test('device: a refused value is not retried through the cloud', async () => {
@@ -98,25 +126,90 @@ test('device: a refused value is not retried through the cloud', async () => {
   sim.info.availableModes = [0, 1, 2, 3];
   const { session, writes } = fakeCloud(cloudData());
   const d = new ThermostatDevice({
-    label: 'x', local: new LocalClient('127.0.0.1', port, { postWriteGapMs: 0 }),
-    cloud: { session, deviceId: 'abc', name: 'x' }, log: quiet, writeDebounceMs: 10,
+    label: 'x',
+    local: new LocalClient('127.0.0.1', port, { postWriteGapMs: 0 }),
+    cloud: { session, deviceId: 'abc', name: 'x' },
+    log: quiet,
+    writeDebounceMs: 10,
   });
   try {
     await d.pollLocal();
     await assert.rejects(d.control({ mode: 4 }), /not available/);
     assert.equal(writes.length, 0);
-  } finally { d.stop(); await sim.stop(); }
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
 });
 
 test('device: Auto change is sent as a full, valid set (deadband applied before sending)', async () => {
   const sim = new LocalSim();
   const port = await sim.start();
-  const d = new ThermostatDevice({ label: 'x', local: new LocalClient('127.0.0.1', port, { postWriteGapMs: 0 }), log: quiet, writeDebounceMs: 10 });
+  const d = new ThermostatDevice({
+    label: 'x',
+    local: new LocalClient('127.0.0.1', port, { postWriteGapMs: 0 }),
+    log: quiet,
+    writeDebounceMs: 10,
+  });
   try {
     await d.pollLocal();
     await d.control({ mode: 3, heatSetpoint: 25 });
     assert.equal(sim.info.mode, 3);
     assert.equal(sim.info.heatSetpoint, 25);
     assert.equal(sim.info.coolSetpoint, 27.8);
-  } finally { d.stop(); await sim.stop(); }
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
+});
+
+test('device: rapid taps while a change is being sent → only the first and the last are sent', async () => {
+  const sim = new LocalSim();
+  sim.busyWindowMs = 0;
+  const port = await sim.start();
+  const d = new ThermostatDevice({
+    label: 'x',
+    local: new LocalClient('127.0.0.1', port, { postWriteGapMs: 1000 }),
+    log: quiet,
+    writeDebounceMs: 50,
+  });
+  try {
+    await d.pollLocal();
+    const taps: Promise<void>[] = [];
+    for (const mode of [0, 3, 0, 3, 0, 3]) {
+      taps.push(d.control({ mode }));
+      await wait(110); // one tap every ~0.1 s, slower than the merge window
+    }
+    await Promise.all(taps);
+    const sent = sim.requests.filter((r) => r.path === '/control');
+    assert.equal(sent.length, 2); // was 6 before 0.2.0
+    assert.equal(sim.info.mode, 3); // the last choice wins
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
+});
+
+test('device: thermostat "busy" → retried locally, not sent through the cloud', async () => {
+  const sim = new LocalSim();
+  sim.busyWindowMs = 1000;
+  const port = await sim.start();
+  const { session, writes } = fakeCloud(cloudData());
+  const d = new ThermostatDevice({
+    label: 'x',
+    local: new LocalClient('127.0.0.1', port, { postWriteGapMs: 0, minGapMs: 0 }),
+    cloud: { session, deviceId: 'abc', name: 'x' },
+    log: quiet,
+    writeDebounceMs: 10,
+  });
+  try {
+    await d.pollLocal();
+    await d.control({ coolSetpoint: 27 });
+    await d.control({ coolSetpoint: 27.2 }); // arrives inside the thermostat's busy window
+    assert.equal(writes.length, 0);
+    assert.equal(sim.info.coolSetpoint, 27.2);
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
 });
