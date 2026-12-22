@@ -137,7 +137,7 @@ test('Auto settings are clamped to sane values', () => {
   assert.equal(settingsFrom({ maxPerDay: 50 }).maxPerDay, 8);
 });
 
-import { summarise } from '../src/core/history.js';
+import { summarise, story, inRange } from '../src/core/history.js';
 test('history summary: bad stretches and One Clean runs', () => {
   const r = (m: number, pl: number, oc = 0) => ({ t: T0 + m * MIN, pl, oc: oc as 0 | 1, it: 25 });
   const s = summarise([r(0, 0), r(3, 1), r(6, 1), r(9, 1, 1), r(12, 0, 1), r(15, 0), r(40, 1), r(43, 0)]);
@@ -145,6 +145,43 @@ test('history summary: bad stretches and One Clean runs', () => {
   assert.equal(s.longestBadMin, 9);
   assert.equal(s.oneCleanRuns.length, 1);
   assert.equal(s.avg.it, 25);
+});
+
+test('history story: hour totals, stretches, set changes, range', () => {
+  // 25 °C = 77 °F, 26.7 °C = 80 °F
+  const r = (m: number, run: number, extra = {}) => ({
+    t: T0 + m * MIN,
+    run,
+    it: 25.5,
+    ot: 17,
+    md: 3,
+    hs: 25,
+    cs: 26.7,
+    pl: 0,
+    vl: 0,
+    ...extra,
+  });
+  const s = story([r(0, 3), r(3, 3), r(6, 4), r(9, 3, { pl: 1 }), r(12, 5, { hs: 24 }), r(60, 3)]);
+  assert.deepEqual(
+    s.run.map((x) => [x[2], (x[1] - x[0]) / MIN]),
+    [
+      [3, 6],
+      [4, 3],
+      [3, 3],
+      [3, 3],
+    ],
+  );
+  assert.equal(s.run[0][3], 17);
+  assert.deepEqual(
+    s.air.map((x) => [x[2], x[3], (x[1] - x[0]) / MIN]),
+    [[1, 'p', 3]],
+  );
+  assert.equal(s.set.length, 3); // first, change to 24 °C, back to 25 °C
+  const total = s.hours.reduce((a, b) => a + b.min, 0);
+  assert.equal(total, 18); // a 48-minute gap counts as one 3-minute reading, not 48 minutes
+  assert.equal(inRange({ t: 0, it: 30, md: 3, hs: 25, cs: 26.7 }), false);
+  assert.equal(inRange({ t: 0, it: 27, md: 3, hs: 25, cs: 26.7 }), true); // 81 °F: within 1 °F
+  assert.equal(inRange({ t: 0, it: 27, md: 0 }), undefined);
 });
 
 // Values below are copied from a live ONE touch system (heat pump + air handler), Dec 2026.
