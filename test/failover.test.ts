@@ -213,3 +213,99 @@ test('device: thermostat "busy" → retried locally, not sent through the cloud'
     await sim.stop();
   }
 });
+
+test('device: after one missed local answer it re-checks quickly, so the cloud takes over in seconds', async () => {
+  const sim = new LocalSim();
+  const port = await sim.start();
+  const { session } = fakeCloud(cloudData());
+  let lost = 0;
+  const d = new ThermostatDevice({
+    label: 'x',
+    local: new LocalClient('127.0.0.1', port, { timeoutMs: 100, minGapMs: 0 }),
+    cloud: { session, deviceId: 'abc', name: 'x' },
+    log: quiet,
+    localConfirmMs: 50,
+    onLocalLost: () => lost++,
+  });
+  try {
+    await d.pollLocal();
+    await d.pollCloud();
+    sim.down = true;
+    await d.pollLocal(); // one routine check misses; no further routine checks happen in this test
+    await wait(800);
+    assert.equal(lost, 1); // confirmed by the quick re-checks alone
+    assert.equal(d.snap.coreSource, 'cloud');
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
+});
+
+test('device: Daikin says the thermostat is offline and the Local API is down → No Response at once', async () => {
+  const sim = new LocalSim();
+  const port = await sim.start();
+  const data = cloudData();
+  const { session } = fakeCloud(data);
+  const d = new ThermostatDevice({
+    label: 'x',
+    local: new LocalClient('127.0.0.1', port, { timeoutMs: 100, minGapMs: 0 }),
+    cloud: { session, deviceId: 'abc', name: 'x' },
+    log: quiet,
+    localConfirmMs: 20,
+  });
+  try {
+    await d.pollLocal();
+    await d.pollCloud();
+    assert.equal(d.stale, false);
+    sim.down = true;
+    for (let i = 0; i < 3; i++) await d.pollLocal();
+    (session as unknown as { data: () => Promise<never> }).data = async () => {
+      const { CloudError } = await import('../src/cloud/cloudClient.js');
+      throw new CloudError('GET /deviceData: DeviceOfflineException', 'offline', 400);
+    };
+    await d.pollCloud();
+    assert.equal(d.stale, true); // was: kept showing old values for 10 minutes
+    sim.down = false;
+    await wait(50);
+    await d.pollLocal();
+    assert.equal(d.stale, false); // back as soon as it answers again
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
+});
+
+test('device: when the thermostat answers again after an outage, the cloud is asked at once (Outdoor tiles recover)', async () => {
+  const sim = new LocalSim();
+  const port = await sim.start();
+  const { session } = fakeCloud(cloudData());
+  const s = session as unknown as { data: () => Promise<Record<string, unknown>> };
+  const ok = s.data;
+  const d = new ThermostatDevice({
+    label: 'x',
+    local: new LocalClient('127.0.0.1', port, { timeoutMs: 100, minGapMs: 0 }),
+    cloud: { session, deviceId: 'abc', name: 'x' },
+    log: quiet,
+    localConfirmMs: 20,
+  });
+  try {
+    await d.pollLocal();
+    sim.down = true;
+    for (let i = 0; i < 3; i++) await d.pollLocal();
+    s.data = async () => {
+      const { CloudError } = await import('../src/cloud/cloudClient.js');
+      throw new CloudError('GET /deviceData: DeviceOfflineException', 'offline', 400);
+    };
+    await d.pollCloud();
+    assert.equal(d.snap.cloudOk, false);
+    s.data = ok; // Daikin sees it again
+    sim.down = false;
+    await wait(50);
+    await d.pollLocal();
+    await wait(50);
+    assert.equal(d.snap.cloudOk, true); // was: still down until the next 3-minute cloud check
+  } finally {
+    d.stop();
+    await sim.stop();
+  }
+});
