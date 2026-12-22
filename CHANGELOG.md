@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.2 (2026-12-22)
+- History page redesigned:
+  - A one-sentence summary of the period at the top, then four cards: time in your set range (within 1°),
+    clean air, heating and cooling time, and the inside and outside temperature range.
+  - Day view: inside and outside temperatures each on their own scale (your set range shown as a band),
+    then labelled System, One Clean and Air lanes. Point at the chart to see any moment.
+  - "What happened": heating, cooling, One Clean runs, air alerts and setting changes in plain words.
+    Click one to mark it on the chart.
+  - Week and Month: one row per day; 3 months: one row per week. Click a row to open it.
+  - Follows the Homebridge light or dark theme.
+- History now also records the thermostat's mode and set points (also in the CSV).
+- All times come from readings about every 3 minutes; nothing is estimated.
+
 ## 0.2.1 (2026-12-22)
 - Faster switch to the cloud: after one missed answer the Local API is checked again within 1 s, so an outage
   is confirmed in about 15–25 s instead of 30–35 s (still 3 missed answers, so short Wi-Fi delays don't switch).

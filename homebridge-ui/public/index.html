@@ -64,6 +64,40 @@
   @keyframes dhs { to { background-position:-200% 0; } }
   .dh .footer { font-size:.78em; opacity:.6; text-align:center; margin:14px 0 4px; }
   .dh .manual-row { display:flex; gap:8px; margin-bottom:6px; }
+  /* history */
+  .dh { --in:#ff453a; --out:#32ade6; --track:rgba(128,128,128,.13); --card:#fff; --fan:#aeaeb2; --fanText:#1c1c1e;
+        --clean:#30d158; --cleanBg:rgba(52,199,89,.2); --cleanText:#1d7a3a; }
+  .dh.dark { --card:#1c1c1e; --fan:#636366; --fanText:#fff; --cleanBg:rgba(48,209,88,.22); --cleanText:#6ee08c; --track:rgba(255,255,255,.09); --line:rgba(255,255,255,.14); }
+  .dh .seg { display:inline-flex; background:var(--track); border-radius:9px; padding:2px; margin-bottom:12px; }
+  .dh .seg button { border:0; background:none; color:inherit; font-size:.86em; font-weight:600; padding:4px 14px; border-radius:7px; cursor:pointer; opacity:.7; }
+  .dh .seg button.on { background:var(--card); opacity:1; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+  .dh .hnav { display:flex; align-items:center; gap:14px; margin:-4px 0 10px; }
+  .dh .hnav-day { display:inline-flex; align-items:center; gap:8px; }
+  .dh .hnav-day .link { font-size:1.2em; text-decoration:none; padding:0 4px; }
+  .dh .headline { font-size:1.08em; font-weight:550; line-height:1.45; margin:0 0 12px; }
+  .dh .hcards { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px; }
+  .dh .hcard { display:flex; gap:10px; align-items:center; padding:10px 12px; border-radius:14px; background:var(--soft); border:1px solid var(--line); min-width:0; }
+  .dh .hcard.col { flex-direction:column; align-items:stretch; gap:3px; justify-content:center; }
+  .dh .hlab { font-weight:650; font-size:.92em; }
+  .dh .hbig { font-size:1.12em; font-weight:650; }
+  .dh .hbar { display:flex; height:6px; border-radius:3px; overflow:hidden; background:var(--track); margin:3px 0 1px; }
+  .dh .tl-wrap { position:relative; overflow-x:auto; }
+  .dh svg.tl { display:block; cursor:crosshair; }
+  .dh .tl-tip { display:none; position:absolute; top:24px; pointer-events:none; background:var(--card); color:inherit; border:1px solid var(--line);
+                border-radius:10px; padding:7px 10px; font-size:12px; line-height:1.6; box-shadow:0 6px 20px rgba(0,0,0,.16); white-space:nowrap; z-index:2; }
+  .dh .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .dh .evs { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+  .dh .ev { display:grid; grid-template-columns:5.2em 10px 1fr auto; gap:10px; align-items:center; width:100%; text-align:left; border:0; background:none;
+            color:inherit; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:.95em; }
+  .dh .ev:hover { background:var(--track); }
+  .dh .ev.on { background:rgba(10,132,255,.13); }
+  .dh .ev-t { font-variant-numeric:tabular-nums; opacity:.6; font-size:.92em; }
+  .dh .ev-d { width:10px; height:10px; border-radius:50%; }
+  .dh .ev-r { font-size:.9em; }
+  .dh svg.drows { display:block; }
+  .dh .drow { cursor:pointer; }
+  .dh .drow-bg { fill:transparent; }
+  .dh .drow:hover .drow-bg { fill:var(--track); }
 </style>
 
 <script>
@@ -113,7 +147,7 @@
     if (cfg.email && cfg.password) cloudStatus();
     loadStatus();
     setInterval(loadStatus, 30000);
-    loadHistory(1);
+    loadHistory(tabView(1));
   }
 
   const save = () => homebridge.updatePluginConfig([strip(cfg)]);
@@ -183,7 +217,7 @@
     }).join('');
   }
 
-  const STATES = { 1: ['Cooling', '#0a84ff'], 2: ['Dehumidifying', '#64d2ff'], 3: ['Heating', '#ff9f0a'], 4: ['Fan only', '#30d158'], 5: ['Idle', ''], 6: ['Waiting to cool', ''], 7: ['Waiting to heat', ''], 8: ['Backup heat', '#ff453a'] };
+  const STATES = { 1: ['Cooling', '#0a84ff'], 2: ['Dehumidifying', '#64d2ff'], 3: ['Heating', '#ff9f0a'], 4: ['Fan only', '#8e8e93'], 5: ['Idle', ''], 6: ['Waiting to cool', ''], 7: ['Waiting to heat', ''], 8: ['Backup heat', '#ff453a'] };
   const tile = (label, value, sub, color) => `<div class="tile"><div class="muted small">${label}</div><div class="tile-v" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div><div class="muted small">${sub ? esc(sub) : '&nbsp;'}</div></div>`;
   /** Live values Daikin reports, only those with a verified meaning. Nothing estimated. */
   function activityHtml(d) {
@@ -366,75 +400,340 @@
     </div></details>`;
   }
 
-  /** History recorded by the plugin on this Homebridge server (about every 3 minutes, kept 90 days). */
+  /** History recorded by the plugin on this Homebridge server (about every 3 minutes, kept 90 days).
+   *  Everything shown is counted from those readings; nothing is estimated. */
   const RANGES = [[1, 'Day'], [7, 'Week'], [30, 'Month'], [90, '3 months']];
-  async function loadHistory(daysBack) {
-    st.histDays = daysBack ?? st.histDays ?? 1;
-    st.history = await homebridge.request('/history', { days: st.histDays }).catch(() => []);
+  const DAYMS = 864e5;
+  const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
+  const weekStart = (t) => { const d = new Date(dayStart(t)); d.setDate(d.getDate() - d.getDay()); return d.getTime(); };
+  function tabView(days) {
+    const now = Date.now();
+    if (days === 1) return { kind: 'day', tab: 1, days: 1, title: 'Last 24 hours' };
+    if (days === 90) return { kind: 'weeks', tab: 90, from: weekStart(addDays(now, -84)), to: now, title: 'Last 3 months' };
+    return { kind: 'days', tab: days, from: addDays(dayStart(now), 1 - days), to: now, title: `Last ${days} days` };
+  }
+  async function loadHistory(view) {
+    st.hv = view ?? st.hv ?? tabView(1);
+    const v = st.hv;
+    st.history = await homebridge.request('/history', v.days ? { days: v.days } : { from: v.from, to: v.to }).catch(() => []);
     render();
   }
-  const fT = (c) => c === undefined ? '–' : `${Math.round(c * 9 / 5 + 32)}°`;
-  function chartSvg(rows, from, to, series, runs, max) {
-    const W = 600, H = 110, x = (t) => ((t - from) / (to - from)) * W;
-    const vals = series.flatMap((s) => rows.map((r) => s.get(r)).filter((v) => typeof v === 'number'));
-    const lo = series.lo ?? Math.min(...vals), hi = max ?? Math.max(...vals, lo + 1);
-    const y = (v) => H - 6 - ((v - lo) / (hi - lo || 1)) * (H - 14);
-    const lines = series.map((s) => {
-      let d = '', prev;
-      for (const r of rows) {
-        const v = s.get(r); if (typeof v !== 'number') { prev = undefined; continue; }
-        d += `${prev === undefined || r.t - prev > 20 * 60000 ? 'M' : 'L'}${x(r.t).toFixed(1)},${y(v).toFixed(1)}`; prev = r.t;
-      }
-      return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.6"/>`;
-    }).join('');
-    const bands = runs.map((r) => `<rect x="${x(r.start).toFixed(1)}" y="0" width="${Math.max(2, x(r.end) - x(r.start)).toFixed(1)}" height="${H}" fill="${r.by === 'auto' ? '#34c75933' : '#0a84ff33'}"/>`).join('');
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => { const t = from + f * (to - from); const d = new Date(t);
-      const lab = to - from <= 2 * 864e5 ? d.toLocaleTimeString([], { hour: 'numeric' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-      return `<text x="${Math.min(W - 30, Math.max(0, f * W - 14))}" y="${H + 12}" font-size="10" fill="currentColor" opacity=".6">${lab}</text>`; }).join('');
-    return `<svg viewBox="0 0 ${W} ${H + 16}" style="width:100%;height:auto;display:block">${bands}<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="currentColor" opacity=".15"/>${lines}${ticks}</svg>`;
-  }
+  const F = (c) => c * 9 / 5 + 32;
+  const fT = (c) => c === undefined || c === null ? '–' : `${Math.round(F(c))}°`;
+  const rangeTxt = (p) => !p ? '–' : Math.round(F(p[0])) === Math.round(F(p[1])) ? fT(p[0]) : `${Math.round(F(p[0]))}–${fT(p[1])}`;
+  const dur = (min) => { min = Math.round(min); if (min < 60) return `${min} min`; const h = Math.floor(min / 60), m = min % 60; return m ? `${h} h ${m} min` : `${h} h`; };
+  const durS = (min) => { min = Math.round(min); if (min < 60) return `${min}m`; const h = Math.floor(min / 60), m = min % 60; return m ? `${h}h ${m}m` : `${h}h`; };
+  const hm = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  /** Running codes drawn on the System lane: [name, short label, fill, text colour]. Idle is left blank. */
+  const SYS = { 1: ['Cooling', 'Cool', '#0a84ff', '#fff'], 2: ['Dehumidifying', 'Dry', '#5ac8fa', '#00344d'], 3: ['Heating', 'Heat', '#ff9f0a', '#fff'],
+    4: ['Fan only', 'Fan', 'var(--fan)', 'var(--fanText)'], 8: ['Backup heat', 'Backup', '#ff453a', '#fff'] };
   const LEVEL = ['Clean', 'Moderate', 'High', 'Very high'];
+  const AIRC = ['var(--clean)', '#ff9f0a', '#ff453a', '#a50e0e'];
+  const WHICH = { p: 'particles', v: 'chemicals', pv: 'particles and chemicals' };
+  const MODES = { 0: 'Off', 1: 'Heat', 2: 'Cool', 3: 'Auto', 4: 'Emergency heat' };
+  const setTxt = (md, hs, cs) => `${MODES[md] ?? md}${md === 3 ? ` ${Math.round(F(hs))}–${fT(cs)}` : md === 1 || md === 4 ? ` ${fT(hs)}` : md === 2 ? ` ${fT(cs)}` : ''}`;
+
+  /** Hour totals added up over [a, b). */
+  function agg(hours, a = -Infinity, b = Infinity) {
+    const g = { min: 0, run: {}, inR: 0, rk: 0, clean: 0, aqk: 0, it: null, ot: null };
+    for (const x of hours) {
+      if (x.h < a || x.h >= b) continue;
+      g.min += x.min; g.inR += x.inR; g.rk += x.rk; g.clean += x.clean; g.aqk += x.aqk;
+      for (const [k, v] of Object.entries(x.run)) g.run[k] = (g.run[k] || 0) + v;
+      for (const k of ['it', 'ot']) if (x[k]) g[k] = g[k] ? [Math.min(g[k][0], x[k][0]), Math.max(g[k][1], x[k][1])] : [...x[k]];
+    }
+    g.heat = (g.run[3] || 0) + (g.run[8] || 0); g.cool = g.run[1] || 0; g.dry = g.run[2] || 0; g.fan = g.run[4] || 0;
+    return g;
+  }
+
+  function headline(g) {
+    const out = [];
+    if (g.it) out.push(`Inside ${Math.round(F(g.it[0])) === Math.round(F(g.it[1])) ? `stayed at ${fT(g.it[0])}` : `stayed between ${fT(g.it[0])} and ${fT(g.it[1])}`}${g.ot ? `, while outside ranged ${rangeTxt(g.ot)}` : ''}.`);
+    const sys = [];
+    if (g.heat >= 1) sys.push(`heated about ${dur(g.heat)}`);
+    if (g.cool >= 1) sys.push(`cooled about ${dur(g.cool)}`);
+    if (g.dry >= 1) sys.push(`dehumidified about ${dur(g.dry)}`);
+    const none = g.heat < 1 && g.cool < 1 ? 'no heating or cooling' : g.heat < 1 ? 'no heating' : g.cool < 1 ? 'no cooling' : '';
+    out.push(sys.length ? `${cap(sys.join(', '))}${none ? `, ${none}` : ''}.` : 'No heating or cooling.');
+    if (g.aqk >= 1) { const p = Math.round(100 * g.clean / g.aqk); out.push(p === 100 ? 'The air was clean the whole time.' : `The air was clean ${p}% of the time.`); }
+    return out.join(' ');
+  }
+
+  const ring = (pct, color) => {
+    const r = 23, c = 2 * Math.PI * r, p = pct === null ? 0 : pct / 100;
+    return `<svg width="58" height="58" viewBox="0 0 58 58" style="flex:none"><circle cx="29" cy="29" r="${r}" fill="none" stroke="var(--track)" stroke-width="6"/>
+      ${p ? `<circle cx="29" cy="29" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 29 29)"/>` : ''}
+      <text x="29" y="33.5" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">${pct === null ? '–' : `${pct}%`}</text></svg>`;
+  };
+
+  function cardsHtml(g, sto) {
+    const rp = g.rk >= 1 ? Math.round(100 * g.inR / g.rk) : null;
+    const firstSet = sto.set[0]?.[0];
+    const rangeSub = g.rk < 1 ? 'Set points weren’t recorded yet for this period'
+      : g.rk < g.min * 0.9 && firstSet ? `Since ${dayStart(firstSet) === dayStart(Date.now()) ? hm(firstSet) : new Date(firstSet).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+      : 'Of the time';
+    const ap = g.aqk >= 1 ? Math.round(100 * g.clean / g.aqk) : null;
+    const airSub = ap === null ? 'No air readings' : ap === 100 ? 'Particles and chemicals' : `Not clean for about ${dur(g.aqk - g.clean)}`;
+    const total = Math.max(1, g.min);
+    const bar = [[g.cool, SYS[1][2]], [g.heat, SYS[3][2]], [g.dry, SYS[2][2]], [g.fan, SYS[4][2]]]
+      .filter(([m]) => m >= 1).map(([m, c]) => `<span style="width:${(100 * m / total).toFixed(2)}%;background:${c}"></span>`).join('');
+    const sysTxt = [g.heat >= 1 ? `<b style="color:${SYS[3][2]}">Heat</b> ${durS(g.heat)}` : '', g.cool >= 1 ? `<b style="color:${SYS[1][2]}">Cool</b> ${durS(g.cool)}` : '',
+      g.dry >= 1 ? `<b style="color:#32ade6">Dry</b> ${durS(g.dry)}` : ''].filter(Boolean).join(' &nbsp; ') || 'None';
+    return `<div class="hcards">
+      <div class="hcard" title="Inside temperature within 1° of your set range (Auto), or not more than 1° below your heat or above your cool set point. Off doesn't count.">${ring(rp, '#0a84ff')}<div><div class="hlab">In your range</div><div class="muted small">${rangeSub}</div></div></div>
+      <div class="hcard">${ring(ap, '#30d158')}<div><div class="hlab">Clean air</div><div class="muted small">${airSub}</div></div></div>
+      <div class="hcard col"><div class="hlab">Heating &amp; cooling</div><div class="hbig">${sysTxt}</div>
+        <div class="hbar">${bar}</div><div class="muted small">${g.fan >= 1 ? `Fan only ${durS(g.fan)} · ` : ''}rest idle</div></div>
+      <div class="hcard col"><div class="hlab">Temperature</div>
+        <div class="hbig"><span style="color:var(--in)">${rangeTxt(g.it)}</span> <span class="muted small">inside</span></div>
+        <div class="hbig"><span style="color:var(--out)">${rangeTxt(g.ot)}</span> <span class="muted small">outside</span></div></div>
+    </div>`;
+  }
+
+  /** What happened, in plain words, from the recorded stretches. Runs of the same kind less than 15 minutes apart are one entry. */
+  function eventsOf(sto, runs, from, to) {
+    const ev = [], inside = (a, b) => b > from && a < to;
+    const KIND = { 3: 'Heating', 8: 'Backup heat', 1: 'Cooling', 2: 'Dehumidifying' };
+    const groups = [];
+    for (const [a, b, code, ot] of sto.run) {
+      const k = KIND[code]; if (!k || !inside(a, b)) continue;
+      let g; for (let i = groups.length - 1; i >= 0; i--) if (groups[i].k === k) { g = groups[i]; break; }
+      if (g && a - g.b < 15 * 60000) { g.b = b; g.min += (b - a) / 60000; g.n++; } else groups.push({ k, code, a, b, min: (b - a) / 60000, n: 1, ot });
+    }
+    for (const g of groups) ev.push({ a: g.a, b: g.b, color: SYS[g.code][2], text: `${g.k} ${dur(g.min)}${g.n > 1 ? ` in ${g.n} runs` : ''}`, detail: g.ot !== null ? `outside ${fT(g.ot)}` : '' });
+    for (const r of runs) {
+      const by = r.by === 'auto' ? ' by Auto' : r.by === 'manual' ? ' by hand' : '';
+      ev.push({ a: r.start, b: r.end + 3 * 60000, color: r.by === 'auto' ? '#30d158' : '#0a84ff', text: `One Clean${by}, ${dur((r.end - r.start) / 60000 + 3)}`, detail: '' });
+    }
+    const air = [];
+    for (const [a, b, lvl, which] of sto.air) {
+      if (!inside(a, b)) continue;
+      const l = air[air.length - 1];
+      if (l && a - l.b < 15 * 60000) { l.b = b; l.lvl = Math.max(l.lvl, lvl); l.min += (b - a) / 60000; l.which = [...new Set(l.which + which)].sort().join(''); }
+      else air.push({ a, b, lvl, which, min: (b - a) / 60000 });
+    }
+    for (const x of air) ev.push({ a: x.a, b: x.b, color: AIRC[x.lvl], text: `Air ${LEVEL[x.lvl].toLowerCase()} for ${dur(x.min)}`, detail: WHICH[x.which] || '' });
+    sto.set.forEach(([t, md, hs, cs], i) => { if (i && t >= from && t < to) ev.push({ a: t, b: t + 3 * 60000, color: 'var(--muted)', text: `Set to ${setTxt(md, hs, cs)}`, detail: `was ${setTxt(...sto.set[i - 1].slice(1))}` }); });
+    return ev.sort((x, y) => x.a - y.a);
+  }
+
+  function eventsHtml(ev) {
+    if (!ev.length) return '<div class="muted small" style="margin-top:8px">Nothing to report: no heating, cooling, One Clean, air alerts or setting changes.</div>';
+    const row = (e, i) => `<button class="ev" data-ev="${i}"><span class="ev-t">${hm(e.a)}</span><span class="ev-d" style="background:${e.color}"></span>
+      <span class="ev-x">${esc(e.text)}</span><span class="muted ev-r">${esc(e.detail)}</span></button>`;
+    const first = ev.slice(0, 6).map(row).join(''), rest = ev.slice(6).map((e, i) => row(e, i + 6)).join('');
+    return `<div class="evs"><div class="hlab" style="margin-bottom:2px">What happened</div>${first}
+      ${rest ? `<details><summary class="muted small" style="font-weight:600;margin:4px 0">Show ${ev.length - 6} more</summary>${rest}</details>` : ''}</div>`;
+  }
+
+  const chartW = () => Math.max(560, Math.min(900, (document.getElementById('app')?.clientWidth || 640) - 34));
+
+  /** Day view: inside and outside temperatures each on their own scale, then the System, One Clean and Air lanes. */
+  function dayChart(h, from, to) {
+    const rows = h.rows, sto = h.story, runs = h.summary.oneCleanRuns, W = chartW();
+    const L = 66, R = 46, PW = W - L - R, x = (t) => L + Math.min(1, Math.max(0, (t - from) / (to - from))) * PW;
+    const end = (i) => { const n = rows[i + 1]; return n && n.t - rows[i].t <= 20 * 60000 ? n.t : rows[i].t + 3 * 60000; };
+    const setOf = (r) => r.md === 3 ? [r.hs, r.cs] : r.md === 1 || r.md === 4 ? [r.hs, r.hs] : r.md === 2 ? [r.cs, r.cs] : null;
+    const scale = (vals, top, h, minSpan) => {
+      let lo = Math.floor(Math.min(...vals)), hi = Math.ceil(Math.max(...vals));
+      while (hi - lo < minSpan) { lo--; hi++; }
+      return { lo, hi, y: (v) => top + (1 - (F(v) - lo) / (hi - lo)) * h };
+    };
+    const inVals = rows.flatMap((r) => [r.it, ...(setOf(r) ?? [])]).filter((v) => typeof v === 'number').map(F);
+    const outVals = rows.map((r) => r.ot).filter((v) => typeof v === 'number').map(F);
+    const IT = 22, IH = 104, OT = IT + IH + 30, OH = 52;
+    const si = scale(inVals.length ? inVals : [70, 75], IT, IH, 6), so = scale(outVals.length ? outVals : [50, 60], OT, OH, 6);
+    const segs = (get, y) => {
+      const out = []; let cur = [], prev;
+      for (const r of rows) {
+        const v = get(r);
+        if (typeof v !== 'number' || (prev !== undefined && r.t - prev > 20 * 60000)) { if (cur.length) out.push(cur); cur = []; }
+        if (typeof v === 'number') { cur.push([x(r.t), y(v)]); prev = r.t; } else prev = undefined;
+      }
+      if (cur.length) out.push(cur);
+      return out;
+    };
+    const d = (s) => s.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
+    const area = (s, base, id) => s.map((p) => `<path d="${d(p)}L${p[p.length - 1][0].toFixed(1)},${base}L${p[0][0].toFixed(1)},${base}Z" fill="url(#${id})"/>`).join('');
+    const inS = segs((r) => r.it, si.y), outS = segs((r) => r.ot, so.y);
+    const uid = `g${Math.random().toString(36).slice(2, 7)}`;
+    const grid = (sc, top, h) => {
+      const step = sc.hi - sc.lo > 16 ? 5 : sc.hi - sc.lo > 8 ? 2 : 1, ticks = [];
+      for (let v = Math.ceil(sc.lo / step) * step; v <= sc.hi; v += step) ticks.push(v);
+      const show = ticks.length > 4 ? ticks.filter((_, i) => i % Math.ceil(ticks.length / 4) === 0) : ticks;
+      return show.map((v) => { const yy = top + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * h;
+        return `<line x1="${L}" x2="${L + PW}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="currentColor" opacity=".07"/><text x="${L - 8}" y="${(yy + 3.5).toFixed(1)}" font-size="10.5" text-anchor="end" fill="currentColor" opacity=".5">${v}°</text>`; }).join('');
+    };
+    const band = rows.map((r, i) => { const sp = setOf(r); if (!sp || typeof sp[0] !== 'number' || typeof sp[1] !== 'number') return '';
+      const top = si.y(Math.max(...sp)), bot = si.y(Math.min(...sp)), hh = Math.max(2, bot - top);
+      return `<rect x="${x(r.t).toFixed(1)}" y="${(hh === 2 ? top - 1 : top).toFixed(1)}" width="${Math.max(0.8, x(end(i)) - x(r.t)).toFixed(1)}" height="${hh.toFixed(1)}" fill="#0a84ff" opacity=".14"/>`; }).join('');
+    const lastOf = (s) => s.length ? s[s.length - 1][s[s.length - 1].length - 1] : null;
+    const lastVal = (get) => { for (let i = rows.length - 1; i >= 0; i--) { const v = get(rows[i]); if (typeof v === 'number') return v; } };
+    const endDot = (s, v, color) => { const p = lastOf(s); return p ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${color}" stroke="var(--card)" stroke-width="1.5"/>
+      <text x="${(p[0] + 8).toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" font-size="12" font-weight="700" fill="${color}">${fT(v)}</text>` : ''; };
+    const title = (yy, t, sub) => `<text x="${L}" y="${yy}" font-size="11.5" font-weight="650" fill="currentColor">${t}<tspan font-weight="400" opacity=".5">${sub}</tspan></text>`;
+    // Lanes
+    let ly = OT + OH + 16;
+    const laneLab = (yy, h, t) => `<text x="${L - 8}" y="${yy + h / 2 + 4}" font-size="10.5" text-anchor="end" fill="currentColor" opacity=".6">${t}</text>`;
+    const block = (a, b, yy, h, fill, label, tc) => { const x0 = x(a), w = Math.max(1, x(b) - x0);
+      return `<rect x="${x0.toFixed(1)}" y="${yy}" width="${w.toFixed(1)}" height="${h}" fill="${fill}"/>${label && w >= label.length * 6.5 + 10 ? `<text x="${(x0 + w / 2).toFixed(1)}" y="${yy + h / 2 + 3.8}" font-size="10.5" font-weight="600" text-anchor="middle" fill="${tc}">${label}</text>` : ''}`; };
+    const lane = (yy, h, body, label) => `<clipPath id="${uid}c${yy}"><rect x="${L}" y="${yy}" width="${PW}" height="${h}" rx="5"/></clipPath>
+      ${laneLab(yy, h, label)}<rect x="${L}" y="${yy}" width="${PW}" height="${h}" rx="5" fill="var(--track)"/><g clip-path="url(#${uid}c${yy})">${body}</g>`;
+    const vis = (a, b) => b > from && a < to;
+    const sysBody = sto.run.filter(([a, b, c]) => SYS[c] && vis(a, b)).map(([a, b, c]) => block(a, b, ly, 22, SYS[c][2], SYS[c][1], SYS[c][3])).join('');
+    let lanes = lane(ly, 22, sysBody, 'System'); ly += 30;
+    if (runs.length) {
+      lanes += lane(ly, 16, runs.map((r) => block(r.start, r.end + 3 * 60000, ly, 16, r.by === 'auto' ? '#30d158' : '#0a84ff', r.by === 'auto' ? 'Auto' : r.by === 'manual' ? 'By hand' : 'On', '#fff')).join(''), 'One Clean');
+      ly += 24;
+    }
+    // Air: green where a reading said clean, coloured where it didn't.
+    const known = []; rows.forEach((r, i) => { if (r.pl === undefined && r.vl === undefined) return; const l = known[known.length - 1];
+      if (l && r.t - l[1] <= 0) l[1] = end(i); else known.push([r.t, end(i)]); });
+    const airBody = known.map(([a, b]) => block(a, b, ly, 22, 'var(--cleanBg)', 'Clean', 'var(--cleanText)')).join('')
+      + sto.air.filter(([a, b]) => vis(a, b)).map(([a, b, l]) => block(a, b, ly, 22, AIRC[l], LEVEL[l], '#fff')).join('');
+    lanes += lane(ly, 22, airBody, 'Air'); ly += 22;
+    const span = to - from;
+    // Whole-hour labels, about five of them.
+    const stepH = [1, 2, 3, 4, 6, 12].find((n) => span / (n * 36e5) <= 6) || 24, tk = [];
+    for (let t = new Date(from).setMinutes(0, 0, 0) + 36e5; t <= to; t += 36e5) if (new Date(t).getHours() % stepH === 0) tk.push(t);
+    const ticks = tk.map((t) => `<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${ly + 2}" y2="${ly + 5}" stroke="currentColor" opacity=".3"/>
+      <text x="${x(t).toFixed(1)}" y="${ly + 17}" font-size="10.5" text-anchor="middle" fill="currentColor" opacity=".5">${new Date(t).toLocaleTimeString([], { hour: 'numeric' })}</text>`).join('');
+    const H = ly + 22, id = (st.tl = st.tl || []).push({ rows, sto, from, to, L, PW, W }) - 1;
+    return `<div class="tl-wrap"><svg class="tl" data-tl="${id}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <defs><linearGradient id="${uid}i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--in)" stop-opacity=".22"/><stop offset="1" stop-color="var(--in)" stop-opacity="0"/></linearGradient>
+        <linearGradient id="${uid}o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--out)" stop-opacity=".2"/><stop offset="1" stop-color="var(--out)" stop-opacity="0"/></linearGradient></defs>
+      ${title(12, 'Inside', band ? '   · blue band = your set range' : '')}${grid(si, IT, IH)}${band}${area(inS, IT + IH, `${uid}i`)}
+      ${inS.map((s) => `<path d="${d(s)}" fill="none" stroke="var(--in)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}${endDot(inS, lastVal((r) => r.it), 'var(--in)')}
+      ${title(OT - 10, 'Outside', '   · Daikin weather for your area, updated about hourly')}${grid(so, OT, OH)}${area(outS, OT + OH, `${uid}o`)}
+      ${outS.map((s) => `<path d="${d(s)}" fill="none" stroke="var(--out)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}${endDot(outS, lastVal((r) => r.ot), 'var(--out)')}
+      ${lanes}${ticks}
+      <rect class="tl-hl" x="0" y="${IT - 4}" width="0" height="${ly - IT + 4}" rx="4" fill="#0a84ff" opacity="0" pointer-events="none"/>
+      <line class="tl-cursor" x1="0" x2="0" y1="${IT}" y2="${ly}" stroke="currentColor" stroke-width="1" opacity="0" pointer-events="none"/></svg>
+      <div class="tl-tip"></div></div>`;
+  }
+
+  /** Week and month: one row per day, newest first. 3 months: one row per week. Click a row to open it. */
+  function rowsChart(h, v) {
+    const sto = h.story, W = chartW(), weeks = v.kind === 'weeks';
+    const first = sto.hours.length ? sto.hours[0].h : null;
+    if (first === null) return '';
+    const starts = [];
+    for (let t = weeks ? weekStart(v.to - 1) : dayStart(v.to - 1); t >= v.from && addDays(t, weeks ? 7 : 1) > first; t = addDays(t, weeks ? -7 : -1)) starts.push(t);
+    const LBL = 74, TXT = 190, LW = W - LBL - TXT - 12, RH = weeks || starts.length > 10 ? 20 : 30, LH = RH - 10;
+    const top = 18;
+    const head = (weeks ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => [(i + 0.5) / 7, l]) : [[0, '12 AM'], [0.25, '6 AM'], [0.5, '12 PM'], [0.75, '6 PM'], [1, '12 AM']])
+      .map(([f, l]) => `<text x="${(LBL + f * LW).toFixed(1)}" y="11" font-size="10" text-anchor="${weeks || (f > 0 && f < 1) ? 'middle' : f ? 'end' : 'start'}" fill="currentColor" opacity=".5">${l}</text>`).join('');
+    const body = starts.map((a, i) => {
+      const b = addDays(a, weeks ? 7 : 1), y = top + i * RH, g = agg(sto.hours, a, b), xs = (t) => LBL + Math.min(1, Math.max(0, (t - a) / (b - a))) * LW;
+      const blocks = sto.run.filter(([s, e, c]) => SYS[c] && e > a && s < b).map(([s, e, c]) => `<rect x="${xs(s).toFixed(1)}" y="${y}" width="${Math.max(0.8, xs(e) - xs(s)).toFixed(1)}" height="${LH}" fill="${SYS[c][2]}"/>`).join('');
+      const air = sto.air.filter(([s, e]) => e > a && s < b).map(([s, e, l]) => `<rect x="${xs(s).toFixed(1)}" y="${y + LH + 2}" width="${Math.max(1.2, xs(e) - xs(s)).toFixed(1)}" height="3" fill="${AIRC[l]}"/>`).join('');
+      const seps = weeks ? [1, 2, 3, 4, 5, 6].map((k) => `<line x1="${(LBL + k * LW / 7).toFixed(1)}" x2="${(LBL + k * LW / 7).toFixed(1)}" y1="${y}" y2="${y + LH}" stroke="var(--card)" stroke-width="1.5"/>`).join('') : '';
+      const dd = new Date(a), lab = weeks ? dd.toLocaleDateString([], { month: 'short', day: 'numeric' }) : `${dd.toLocaleDateString([], { weekday: 'short' })} ${dd.getDate()}`;
+      const sum = g.min < 1 ? 'No readings' : [rangeTxt(g.it), g.heat >= 1 ? `Heat ${durS(g.heat)}` : '', g.cool >= 1 ? `Cool ${durS(g.cool)}` : '', g.heat < 1 && g.cool < 1 ? 'No heat or cool' : ''].filter(Boolean).join(' · ');
+      return `<g class="drow" data-open="${a}" data-kind="${weeks ? 'week' : 'day'}"><rect class="drow-bg" x="0" y="${y - 4}" width="${W}" height="${RH}" rx="6"/>
+        <text x="4" y="${y + LH / 2 + 4}" font-size="11.5" font-weight="600" fill="currentColor">${lab}</text>
+        <clipPath id="dr${a}"><rect x="${LBL}" y="${y}" width="${LW}" height="${LH}" rx="4"/></clipPath>
+        <rect x="${LBL}" y="${y}" width="${LW}" height="${LH}" rx="4" fill="var(--track)"/><g clip-path="url(#dr${a})">${blocks}${seps}</g>
+        <rect x="${LBL}" y="${y + LH + 2}" width="${LW}" height="3" rx="1.5" fill="${g.aqk >= 1 ? 'var(--cleanBg)' : 'transparent'}"/>${air}
+        <text x="${LBL + LW + 12}" y="${y + LH / 2 + 4}" font-size="11.5" fill="currentColor" opacity=".8">${esc(sum)}</text></g>`;
+    }).join('');
+    return `<svg class="drows" width="${W}" height="${top + starts.length * RH}" viewBox="0 0 ${W} ${top + starts.length * RH}">${head}${body}</svg>
+      <div class="muted small" style="margin-top:2px">Top bar: what the system was doing. Thin line: air (green clean). Click a ${weeks ? 'week' : 'day'} to open it.</div>`;
+  }
+
   function historyHtml() {
-    const tabs = RANGES.map(([d, l]) => `<button class="link" data-hist="${d}" style="${(st.histDays ?? 1) === d ? 'font-weight:700;text-decoration:underline' : ''}">${l}</button>`).join(' · ');
+    const v = st.hv ?? tabView(1);
+    const tabs = `<div class="seg">${RANGES.map(([dd, l]) => `<button data-hist="${dd}" class="${!v.back && v.tab === dd ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const isDay = v.kind === 'day' && !v.days;
+    const nav = v.back ? `<div class="hnav"><button class="link" id="dh-hback">‹ ${esc(v.back.title)}</button>
+      ${isDay ? `<span class="hnav-day"><button class="link" id="dh-hprev" title="Day before">‹</button><b>${esc(v.title)}</b><button class="link" id="dh-hnext" title="Next day" ${addDays(v.from, 1) > Date.now() ? 'disabled' : ''}>›</button></span>` : `<b>${esc(v.title)}</b>`}</div>` : '';
     const list = st.history;
-    if (!list) return `<div class="muted small">${tabs}</div><div class="muted small" style="margin-top:6px">Loading…</div>`;
-    if (!list.length || list.every((h) => !h.rows.length)) return `<div class="muted small">${tabs}</div><div class="tip">Nothing recorded yet. The plugin saves a reading about every 3 minutes once the Daikin cloud is connected. Check back in an hour.</div>`;
-    return `<div class="muted small">${tabs}</div>` + list.map((h) => {
-      const s = h.summary, to = Date.now(), from = to - h.days * 864e5, rows = h.rows, runs = s.oneCleanRuns;
-      const legend = (items) => `<div class="muted small" style="margin:8px 0 2px">${items.map(([c, l]) => `<span style="color:${c}">■</span> ${l}`).join(' &nbsp; ')}</div>`;
-      const pct = (v) => v === undefined ? '–' : `${v}%`;
+    if (!list) return `${tabs}${nav}<div class="muted small" style="margin-top:10px">Loading…</div>`;
+    if (!list.length || list.every((h) => !h.story?.hours.length)) return `${tabs}${nav}<div class="tip">Nothing recorded for this period. The plugin saves a reading about every 3 minutes while the Daikin cloud is connected.</div>`;
+    st.tl = []; st.ev = [];
+    return tabs + nav + list.map((h) => {
+      const g = agg(h.story.hours), day = v.kind === 'day';
+      const from = day ? Math.max(h.from, (h.rows[0]?.t ?? h.from) - 5 * 60000) : h.from, to = h.to;
+      const ev = day ? eventsOf(h.story, h.summary.oneCleanRuns, h.from, h.to) : [];
+      const evId = st.ev.push(ev) - 1;
       return `${list.length > 1 ? `<div class="group-title">${esc(h.name)}</div>` : ''}
-        <div class="kv"><span>Particles moderate or worse</span><b>${pct(s.particlesBadPct)} of the time</b><span class="muted small">${s.particlesEpisodes} stretch${s.particlesEpisodes === 1 ? '' : 'es'}, longest ${s.longestBadMin >= 60 ? `${Math.round(s.longestBadMin / 6) / 10} h` : `${s.longestBadMin} min`}</span></div>
-        <div class="kv"><span>Chemicals (VOC) moderate or worse</span><b>${pct(s.chemicalsBadPct)} of the time</b><span></span></div>
-        <div class="kv"><span>One Clean</span><b>${runs.length} run${runs.length === 1 ? '' : 's'}</b><span class="muted small">${runs.filter((r) => r.by === 'auto').length} by Auto</span></div>
-        <div class="kv"><span>Average indoor / outdoor</span><b>${fT(s.avg.it)} / ${fT(s.avg.ot)}</b><span class="muted small">${s.avg.ih ?? '–'}% / ${s.avg.oh ?? '–'}% humidity</span></div>
-        ${legend([['#ff9f0a', 'Particles'], ['#bf5af2', 'Chemicals'], ['#34c759', 'One Clean by Auto'], ['#0a84ff', 'One Clean by hand']])}
-        <div class="muted small">Level: 0 clean · 1 moderate · 2 high · 3 very high</div>
-        ${chartSvg(rows, from, to, Object.assign([{ get: (r) => r.pl, color: '#ff9f0a' }, { get: (r) => r.vl, color: '#bf5af2' }], { lo: 0 }), runs, 3)}
-        ${legend([['#ff453a', 'Indoor'], ['#64d2ff', 'Outdoor']])}
-        ${chartSvg(rows, from, to, [{ get: (r) => r.it === undefined ? undefined : r.it * 9 / 5 + 32, color: '#ff453a' }, { get: (r) => r.ot === undefined ? undefined : r.ot * 9 / 5 + 32, color: '#64d2ff' }], [])}
-        ${stripHtml(rows, from, to)}
-        <div class="muted small" style="margin-top:4px">${s.rows} readings over ${s.hours} h. Saved only on this Homebridge server. <button class="link" data-csv="${esc(h.uuid)}">Download as CSV</button></div>`;
+        <div class="headline">${esc(headline(g))}</div>
+        ${cardsHtml(g, h.story)}
+        ${day ? dayChart(h, from, to) : rowsChart(h, v)}
+        ${day ? `<div data-evs="${evId}">${eventsHtml(ev)}</div>` : ''}
+        <div class="muted small" style="margin-top:10px">${day ? 'Point at the chart to see any moment; click an entry to mark it on the chart. ' : ''}Times come from readings about every 3 minutes, so they're within a few minutes. Saved only on this Homebridge server. <button class="link" data-csv="${esc(h.uuid)}">Download as CSV</button></div>`;
     }).join('');
   }
 
-  /** What the system was doing at each recorded reading: one mark per reading, nothing added up. */
-  function stripHtml(rows, from, to) {
-    const withRun = rows.filter((r) => typeof r.run === 'number');
-    if (!withRun.length) return '';
-    const W = 600, H = 16, x = (t) => ((t - from) / (to - from)) * W;
-    const marks = withRun.map((r, i) => {
-      const next = withRun[i + 1]; const end = next && next.t - r.t < 20 * 60000 ? next.t : r.t + 3 * 60000;
-      const c = STATES[r.run]?.[1]; if (!c) return '';
-      return `<rect x="${x(r.t).toFixed(1)}" y="0" width="${Math.max(0.8, x(end) - x(r.t)).toFixed(1)}" height="${H}" fill="${c}"/>`;
-    }).join('');
-    const seen = [...new Set(withRun.map((r) => r.run))].filter((k) => STATES[k]?.[1]);
-    return `<div class="muted small" style="margin:10px 0 2px">What the system was doing ${seen.map((k) => `&nbsp; <span style="color:${STATES[k][1]}">■</span> ${STATES[k][0]}`).join('')} &nbsp; (blank = idle)</div>
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:4px">${marks}</svg>`;
+  /** Hover the day chart for one reading's values; click an event to mark it. Click a row to open that day or week. */
+  function wireHistory() {
+    document.querySelectorAll('svg.tl').forEach((svg) => {
+      const c = st.tl?.[+svg.dataset.tl]; if (!c || !c.rows.length) return;
+      const tip = svg.parentElement.querySelector('.tl-tip'), cur = svg.querySelector('.tl-cursor');
+      const hide = () => { tip.style.display = 'none'; cur.setAttribute('opacity', '0'); };
+      svg.addEventListener('mouseleave', hide);
+      svg.addEventListener('mousemove', (e) => {
+        const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) * (c.W / box.width);
+        if (vx < c.L || vx > c.L + c.PW) return hide();
+        const t = c.from + ((vx - c.L) / c.PW) * (c.to - c.from);
+        let r = c.rows[0]; for (const q of c.rows) if (Math.abs(q.t - t) < Math.abs(r.t - t)) r = q;
+        if (Math.abs(r.t - t) > 20 * 60000) return hide();
+        const rx = c.L + Math.min(1, Math.max(0, (r.t - c.from) / (c.to - c.from))) * c.PW;
+        cur.setAttribute('x1', rx); cur.setAttribute('x2', rx); cur.setAttribute('opacity', '.35');
+        const seg = c.sto.run.find(([a, b]) => r.t >= a && r.t < b), sys = seg ? SYS[seg[2]] : null;
+        const air = Math.max(r.pl ?? -1, r.vl ?? -1);
+        const line = (col, l, val) => val ? `<div><span class="dot" style="background:${col}"></span>${l} <b>${val}</b></div>` : '';
+        tip.innerHTML = `<div class="muted" style="margin-bottom:2px">${esc(hm(r.t))}</div>`
+          + line('var(--in)', 'Inside', r.it === undefined ? '' : `${fT(r.it)}${r.ih !== undefined ? ` · ${Math.round(r.ih)}%` : ''}`)
+          + line('var(--out)', 'Outside', r.ot === undefined ? '' : fT(r.ot))
+          + line('#0a84ff66', 'Set to', r.md === undefined ? '' : setTxt(r.md, r.hs, r.cs))
+          + line(sys ? sys[2] : 'var(--track)', 'System', sys ? sys[0] : 'Idle')
+          + line(air < 0 ? 'var(--track)' : AIRC[Math.min(3, air)], 'Air', air < 0 ? '' : LEVEL[Math.min(3, air)])
+          + (r.oc ? line(r.ocBy === 'auto' ? '#30d158' : '#0a84ff', 'One Clean', 'running') : '');
+        tip.style.display = 'block';
+        const px = rx * (box.width / c.W), tw = tip.offsetWidth;
+        tip.style.left = `${px + 14 + tw > box.width ? px - tw - 14 : px + 14}px`;
+      });
+    });
+    document.querySelectorAll('[data-evs]').forEach((box) => {
+      const ev = st.ev?.[+box.dataset.evs] || [], svg = box.previousElementSibling?.querySelector('svg.tl');
+      box.querySelectorAll('[data-ev]').forEach((btn) => btn.onclick = () => {
+        const c = svg && st.tl[+svg.dataset.tl], e = ev[+btn.dataset.ev]; if (!c || !e) return;
+        const X = (t) => c.L + Math.min(1, Math.max(0, (t - c.from) / (c.to - c.from))) * c.PW;
+        const hl = svg.querySelector('.tl-hl'), x0 = X(e.a), w = Math.max(4, X(e.b) - x0);
+        const was = btn.classList.contains('on');
+        box.querySelectorAll('.ev.on').forEach((b) => b.classList.remove('on'));
+        if (was) { hl.setAttribute('opacity', '0'); return; }
+        btn.classList.add('on'); hl.setAttribute('x', x0 - 2); hl.setAttribute('width', w + 4); hl.setAttribute('opacity', '.13');
+      });
+    });
+    document.querySelectorAll('.drow').forEach((g) => g.onclick = () => {
+      const a = +g.dataset.open, back = st.hv;
+      if (g.dataset.kind === 'week') loadHistory({ kind: 'days', from: a, to: Math.min(Date.now(), addDays(a, 7)), back,
+        title: `${new Date(a).toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${new Date(addDays(a, 6)).toLocaleDateString([], { month: 'short', day: 'numeric' })}` });
+      else loadHistory(dayView(a, back));
+    });
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    on('dh-hback', () => loadHistory(st.hv.back));
+    on('dh-hprev', () => loadHistory(dayView(addDays(st.hv.from, -1), st.hv.back)));
+    on('dh-hnext', () => loadHistory(dayView(addDays(st.hv.from, 1), st.hv.back)));
+  }
+  const dayView = (a, back) => ({ kind: 'day', from: a, to: Math.min(Date.now(), addDays(a, 1)), back,
+    title: new Date(a).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) });
+
+  /** Light or dark, following the Homebridge theme. */
+  function applyTheme() {
+    const el = document.getElementById('app'); if (!el) return;
+    const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g);
+    const dark = m && !(m.length > 3 && +m[3] === 0) ? (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 128 : matchMedia('(prefers-color-scheme: dark)').matches;
+    el.classList.toggle('dark', dark);
   }
 
   async function downloadCsv(uuid) {
-    const r = await homebridge.request('/history-csv', { uuid, days: st.histDays ?? 1 }).catch((e) => ({ error: e.message }));
+    const v = st.hv ?? tabView(1);
+    const r = await homebridge.request('/history-csv', v.days ? { uuid, days: v.days } : { uuid, from: v.from, to: v.to }).catch((e) => ({ error: e.message }));
     if (!r || r.error) { homebridge.toast.error(r?.error || 'Could not export'); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' }));
@@ -494,7 +793,7 @@
         <div class="muted small" style="margin-top:-6px;margin-bottom:8px">Details Apple Home has no place for.</div>${systemHtml()}</div>
 
       <div class="section"><div class="section-head"><h3 class="grow">History</h3><button class="link" id="dh-hist">Refresh</button></div>
-        <div class="muted small" style="margin-top:-6px;margin-bottom:8px">Indoor air, temperatures, what the system was doing and One Clean runs, recorded by the plugin.</div>${historyHtml()}</div>
+        <div class="muted small" style="margin-top:-6px;margin-bottom:8px">What your system did, the temperatures and the air, from the plugin's own readings.</div>${historyHtml()}</div>
       <div class="section">${autoHtml()}</div>
       <div class="section">${advancedHtml()}</div>
       <div class="footer">Unofficial plugin; not affiliated with or endorsed by Daikin.</div>`;
@@ -513,7 +812,9 @@
     on('dh-hist', () => loadHistory());
     document.querySelectorAll('[data-csv]').forEach((el) => el.onclick = () => downloadCsv(el.dataset.csv));
     on('dh-allfaults', () => { st.allFaults = !st.allFaults; render(); });
-    document.querySelectorAll('[data-hist]').forEach((el) => el.onclick = () => loadHistory(+el.dataset.hist));
+    document.querySelectorAll('[data-hist]').forEach((el) => el.onclick = () => loadHistory(tabView(+el.dataset.hist)));
+    wireHistory();
+    applyTheme();
     document.querySelectorAll('[data-auto]').forEach((el) => el.onchange = () => {
       cfg.oneCleanAuto = { ...(cfg.oneCleanAuto || {}), [el.dataset.auto]: +el.value };
       applyFeature();
