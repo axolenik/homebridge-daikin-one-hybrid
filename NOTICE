@@ -1,0 +1,12 @@
+homebridge-daikin-one-hybrid
+Unofficial. Not affiliated with, endorsed by, or sponsored by Daikin. "Daikin", "ONE touch", "ONE+" and "Skyport"
+are trademarks of their respective owners and are used only to describe compatibility.
+
+This project was written from scratch. Its knowledge of the Daikin cloud and Local API was informed by studying:
+- homebridge-daikin-oneplus by Jeff Schubert (jeffschubert) and contributors, Apache-2.0
+  https://github.com/jeffschubert/homebridge-daikin-oneplus
+- homebridge-daikin-one-local by weijianw, Apache-2.0
+  https://github.com/weijianw/homebridge-daikin-one-local
+- Field facts (API names and behaviour only, no code) from the daikinskyport Home Assistant integration
+  (apetrycki/daikinskyport) and the c4-daikin-local design notes (corytron).
+- Daikin's public Local API and Open API documentation.

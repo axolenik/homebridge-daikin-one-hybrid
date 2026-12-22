@@ -1,0 +1,529 @@
+<div id="app" class="dh"></div>
+
+<style>
+  .dh { --ok:#1f9d55; --warn:#d97706; --bad:#dc3545; --accent:#ff8a3d; --line:rgba(128,128,128,.22); --soft:rgba(128,128,128,.08); --muted:rgba(128,128,128,1);
+        font-size:14px; line-height:1.45; }
+  .dh * { box-sizing:border-box; }
+  .dh h2 { font-size:1.25em; font-weight:650; margin:0; }
+  .dh h3 { font-size:1em; font-weight:650; margin:0 0 2px; }
+  .dh .muted { color:var(--muted); }
+  .dh .small { font-size:.86em; }
+  .dh .hero { display:flex; gap:14px; align-items:center; margin:4px 0 18px; }
+  .dh .logo { width:46px; height:46px; flex:none; }
+  .dh .section { border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
+  .dh .section-head { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .dh .step { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:.8em; font-weight:700;
+              background:var(--soft); border:1px solid var(--line); flex:none; }
+  .dh .step.done { background:var(--ok); border-color:var(--ok); color:#fff; }
+  .dh .grow { flex:1; min-width:0; }
+  .dh .field { margin-bottom:10px; }
+  .dh .field label { display:block; font-size:.85em; font-weight:600; margin-bottom:4px; }
+  .dh .actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .dh .link { background:none; border:0; padding:0; color:inherit; text-decoration:underline; cursor:pointer; font-size:.9em; opacity:.8; }
+  .dh .error { color:var(--bad); font-size:.9em; margin-top:8px; }
+  /* thermostat card */
+  .dh .tcard { display:flex; gap:16px; align-items:center; padding:14px; border-radius:12px; background:var(--soft); margin-bottom:10px; }
+  .dh .dial { width:72px; height:72px; border-radius:50%; flex:none; display:grid; place-items:center; color:#fff; font-weight:700;
+              font-size:1.35em; background:linear-gradient(140deg,#5b6b7f,#3b4656); box-shadow:inset 0 0 0 4px rgba(255,255,255,.18); }
+  .dh .dial.cool { background:linear-gradient(140deg,#4fa8ff,#2563eb); }
+  .dh .dial.heat { background:linear-gradient(140deg,#ffb15c,#f05a28); }
+  .dh .dial small { display:block; font-size:.45em; font-weight:600; opacity:.9; text-align:center; margin-top:-2px; }
+  .dh .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .dh .chip { font-size:.78em; padding:3px 9px; border-radius:99px; border:1px solid var(--line); white-space:nowrap; }
+  .dh .chip.ok { color:var(--ok); border-color:rgba(31,157,85,.35); background:rgba(31,157,85,.08); }
+  .dh .conn { margin:10px 0 4px; padding:8px 12px; border-radius:8px; font-size:.9em; border:1px solid; }
+  .dh .conn.ok { color:var(--ok); border-color:rgba(31,157,85,.35); background:rgba(31,157,85,.08); }
+  .dh .conn.warn { color:var(--warn); border-color:rgba(217,119,6,.35); background:rgba(217,119,6,.08); }
+  .dh .conn.bad { color:#c0392b; border-color:rgba(192,57,43,.35); background:rgba(192,57,43,.08); }
+  .dh .chip.warn { color:var(--warn); border-color:rgba(217,119,6,.35); background:rgba(217,119,6,.08); }
+  .dh .chip.off { opacity:.7; }
+  @media (max-width:520px) { .dh .choice { grid-template-columns:1fr; } }
+  .dh .fault { padding:8px 0; border-top:1px solid var(--line); }
+  .dh .fault details { margin-top:4px; }
+  .dh .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin:4px 0 10px; }
+  .dh .tile { border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .dh .tile-v { font-size:1.25em; font-weight:600; margin:2px 0; }
+  .dh .kv { display:grid; grid-template-columns: 9.5em auto 1fr; gap:10px; align-items:baseline; padding:5px 0; border-top:1px solid var(--line); }
+  .dh .kv span:last-child { justify-self:end; text-align:right; }
+  .dh .warn { color:#d97706; }
+  .dh .sys + .sys { margin-top:14px; }
+  .dh .tip { font-size:.86em; margin-top:8px; padding:8px 10px; border-radius:8px; background:rgba(217,119,6,.08); }
+  /* toggles */
+  .dh .group-title { font-size:.75em; text-transform:uppercase; letter-spacing:.06em; font-weight:700; opacity:.65; margin:12px 0 4px; }
+  .dh .toggle-row { display:flex; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); }
+  .dh .toggle-row:first-of-type { border-top:0; }
+  .dh .switch { position:relative; width:42px; height:24px; flex:none; }
+  .dh .switch input { opacity:0; width:0; height:0; }
+  .dh .switch span { position:absolute; inset:0; border-radius:99px; background:rgba(128,128,128,.35); transition:.15s; cursor:pointer; }
+  .dh .switch span::before { content:''; position:absolute; width:18px; height:18px; left:3px; top:3px; border-radius:50%; background:#fff; transition:.15s; box-shadow:0 1px 2px rgba(0,0,0,.25); }
+  .dh .switch input:checked + span { background:var(--ok); }
+  .dh .switch input:checked + span::before { transform:translateX(18px); }
+  .dh .switch input:disabled + span { opacity:.45; cursor:not-allowed; }
+  .dh details summary { cursor:pointer; font-weight:650; }
+  .dh .skeleton { height:72px; border-radius:12px; background:linear-gradient(90deg,var(--soft),rgba(128,128,128,.16),var(--soft)); background-size:200% 100%; animation:dhs 1.2s infinite; margin-bottom:10px; }
+  @keyframes dhs { to { background-position:-200% 0; } }
+  .dh .footer { font-size:.78em; opacity:.6; text-align:center; margin:14px 0 4px; }
+  .dh .manual-row { display:flex; gap:8px; margin-bottom:6px; }
+</style>
+
+<script>
+(() => {
+  const PLATFORM = 'DaikinOneHybrid';
+  const MODE = ['Off', 'Heat', 'Cool', 'Auto', 'Emergency heat', 'Fan', 'Dry'];
+  const RUN = { 1: 'Cooling', 2: 'Dehumidifying', 3: 'Heating', 4: 'Fan', 5: 'Idle', 6: 'Waiting to cool', 7: 'Waiting to heat', 8: 'Aux heat' };
+  const FEATURES = [
+    { group: 'Controls', items: [
+      ['fan', 'Circulate Air', 'Fan for Daikin’s circulate air: On = always on, Off = automatic. Hold it in Apple Home for low, medium or high speed (needs the Daikin cloud). A circulate schedule set in the Daikin app shows as On.', true, false],
+      ['emergencyHeatSwitch', 'Emergency heat', 'A switch for emergency heat. Heat-pump systems only.', true, false],
+      ['separateTiles', 'Separate tiles', 'Off: Circulate Air, One Clean and Emergency Heat sit inside the thermostat, and its small tile counts them (“2 On • 2 Off”). In Apple Home you can split them any time: thermostat settings → Show as Separate Tiles. On: each is its own accessory from the start, the thermostat tile shows the temperature. You can turn this on before or after adding the bridge to Apple Home; switching it later makes them new accessories, so their favorites and automations need setting again. Tip: Apple Home puts new accessories in the bridge’s room, so put the bridge (any Daikin accessory → Settings → Bridge) in the thermostat’s room first.', false, false],
+    ] },
+    { group: 'Alerts and automations', items: [
+      ['problemAlert', 'System problem alert', 'A “System Problem” sensor that turns on while Daikin reports a fault, and for an hour when a new entry appears in its fault list. Turn on its notifications in the Home app to get a message on your phone.', true, true],
+      ['stateSensors', 'Running-state sensors', 'Read-only Heating, Cooling and Fan Running sensors, for automations such as “when cooling starts, close the blinds”. Work without the cloud.', false, false],
+    ] },
+    { group: 'Sensors', items: [
+      ['outdoorSensors', 'Outdoor temperature & humidity', 'Weather for your home from the Daikin cloud, as a separate Outdoor tile you can put in any room.', true, true],
+      ['airQuality', 'Air quality', 'Indoor rating on the thermostat, as in the Daikin app. Outdoor AQI, PM2.5 and ozone on the Outdoor tile.', true, true],
+      ['filter', 'Air filter reminder', 'Filter life and “Change Soon” from Daikin, shown on One Clean in Apple Home (open it, or the ⓘ on its tile), so it needs One Clean turned on. Apple Home has no reset button: turn on the Reset Filter switch below, or reset in the Daikin app, on the thermostat, or in an app like Eve.', true, true],
+      ['filterResetSwitch', 'Reset Filter switch', 'Apple Home has no reset button for filters. This adds a “Reset Filter” switch next to One Clean: tap it after replacing the filter and it restarts Daikin’s filter timer (same as “restart timer” in the Daikin app), then turns itself off. A tap by mistake only restarts the reminder.', false, true],
+    ] },
+    { group: 'Modes', items: [
+      ['humidity', 'Humidity target', 'Native humidity slider on the thermostat (dehumidify through the AC, or your humidifier).', true, true],
+      ['oneClean', 'One Clean', 'Air purifier in Apple Home. On runs Daikin’s 3-hour cleaning cycle; Auto starts it by itself when particles stay high (rules below).', true, true],
+    ] },
+  ];
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const maskEmail = (e) => { const [u, d] = String(e).split('@'); return d ? `${u.slice(0, 1)}•••@${d}` : '•••'; };
+  const temp = (c, units) => units === 'C' ? `${Math.round(c * 2) / 2}°` : `${Math.round(c * 9 / 5 + 32)}°`;
+  const norm = (s) => String(s ?? '').trim().toLowerCase();
+  const serverName = (s) => (s === 'skyport' ? 'new Skyport server' : 'Daikin server');
+
+  let cfg;
+  const st = { local: null, cloud: null, scanning: false, signingIn: false, editAccount: false, signInError: '' };
+
+  async function init() {
+    cfg = (await homebridge.getPluginConfig())[0] || {};
+    cfg.platform = PLATFORM;
+    cfg.name = cfg.name || 'Daikin ONE Hybrid';
+    cfg.features = cfg.features || {};
+    st.editAccount = !cfg.email && !cfg.localOnly;
+    render();
+    scan();
+    if (cfg.email && cfg.password) cloudStatus();
+    loadStatus();
+    setInterval(loadStatus, 30000);
+    loadHistory(1);
+  }
+
+  const save = () => homebridge.updatePluginConfig([strip(cfg)]);
+  const strip = (c) => { const o = { ...c }; delete o.localOnly; return o; };
+
+  /** Feature switches are written straight away; the running plugin picks them up without a restart. */
+  async function applyFeature(key, on) {
+    if (key) cfg.features[key] = on;
+    await save();
+    try {
+      await homebridge.savePluginConfig();
+      st.featureNote = 'Applied. Apple Home updates in a few seconds; no restart needed.';
+    } catch {
+      st.featureNote = 'Saved. Click Save below to apply.';
+    }
+    render();
+  }
+
+  async function loadStatus() {
+    st.status = await homebridge.request('/status').catch(() => []);
+    render();
+  }
+
+  const days = (n) => n === undefined ? '' : n >= 60 ? `${Math.round(n / 30.4)} months` : `${n} days`;
+  function reminderHtml(title, r, okText) {
+    if (!r) return '';
+    const left = r.daysLimit !== undefined && r.daysUsed !== undefined ? r.daysLimit - r.daysUsed : undefined;
+    const due = r.change ?? r.due;
+    const detail = left === undefined ? '' : left < 0 ? `overdue by ${days(-left)}` : `due in ${days(left)}`;
+    const every = r.daysLimit ? ` · every ${days(r.daysLimit)}` : '';
+    return `<div class="kv"><span>${title}</span><b class="${due ? 'warn' : ''}">${due ? 'Due' : okText}${detail ? ` (${detail})` : ''}</b><span class="muted small">${every.slice(3)}</span></div>`;
+  }
+
+  /** One line at the top: how the plugin is reaching the thermostat right now. */
+  function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; }
+  function connLineHtml() {
+    const list = st.status || [];
+    if (!list.length) return '';
+    return list.map((d) => {
+      const name = list.length > 1 ? `${esc(d.name)}: ` : '';
+      if (d.local && d.cloud) return `<div class="conn ok">${name}Connected via <b>Local</b> · Daikin cloud OK</div>`;
+      if (d.local) return `<div class="conn warn">${name}Connected via <b>Local</b> · Daikin cloud lost${d.cloudDownSince ? ` ${ago(d.cloudDownSince)}` : ''}. Outdoor shows "No Response" in Apple Home.
+        <div class="small" style="margin-top:6px"><b>Still working:</b> mode, temperatures, Circulate Air on/off, Emergency Heat, indoor temperature and humidity.<br>
+        <b>Paused until it's back:</b> One Clean (Auto waits), fan speed, humidity target, filter and air quality updates, Outdoor, History. Pressing these flips back.</div></div>`;
+      if (d.cloud) return `<div class="conn warn">${name}Connected via <b>Cloud</b> · local connection lost${d.localDownSince ? ` ${ago(d.localDownSince)}` : ''}. Changes take a few seconds longer.</div>`;
+      return `<div class="conn bad">${name}Not connected to the thermostat.</div>`;
+    }).join('');
+  }
+
+  function systemHtml() {
+    const list = st.status || [];
+    if (!list.length) return '<div class="muted small">Appears once the plugin has connected to your thermostat.</div>';
+    return list.map((d) => {
+      const e = d.equipment || {};
+      const row = (k, v) => v ? `<div class="kv"><span>${k}</span><b>${esc(v)}</b><span></span></div>` : '';
+      return `<div class="sys"><div class="group-title" style="margin-top:0">${esc(d.name)}</div>
+        ${activityHtml(d)}
+        ${reminderHtml('Air filter', d.filter, 'OK')}
+        ${reminderHtml('Service', d.service, 'OK')}
+        ${row('Thermostat', [d.model, d.firmware ? `software ${d.firmware}` : ''].filter(Boolean).join(', '))}
+        ${row('Outdoor unit', e.outdoorModel)}
+        ${row('Indoor unit', e.indoorModel)}
+        ${row('Local', d.local ? `Connected${d.host ? ` (${d.host})` : ''}` : d.host ? `Lost${d.localDownSince ? ` ${ago(d.localDownSince)}` : ''}` : 'Not set up')}
+        ${row('Cloud', d.cloud ? 'Connected' : cfg.email ? `Lost${d.cloudDownSince ? ` ${ago(d.cloudDownSince)}` : ''}` : 'Not signed in')}
+        ${row('Minimum Auto gap', d.gapF ? `${d.gapF}°F` : '')}
+        <div class="muted small" style="margin-top:6px">Reset the filter reminder with the Reset Filter switch (if turned on), in the Daikin app, on the thermostat, or in an app like Eve. Updated ${new Date(d.updatedAt).toLocaleString()}.</div></div>`;
+    }).join('');
+  }
+
+  const STATES = { 1: ['Cooling', '#0a84ff'], 2: ['Dehumidifying', '#64d2ff'], 3: ['Heating', '#ff9f0a'], 4: ['Fan only', '#30d158'], 5: ['Idle', ''], 6: ['Waiting to cool', ''], 7: ['Waiting to heat', ''], 8: ['Backup heat', '#ff453a'] };
+  const tile = (label, value, sub, color) => `<div class="tile"><div class="muted small">${label}</div><div class="tile-v" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div><div class="muted small">${sub ? esc(sub) : '&nbsp;'}</div></div>`;
+  /** Live values Daikin reports, only those with a verified meaning. Nothing estimated. */
+  function activityHtml(d) {
+    const y = d.system;
+    if (!y && d.running === undefined) return '';
+    const run = STATES[d.running];
+    const faults = y?.activeFaults || [];
+    const demand = y?.heatPumpHeatDemand || y?.heatPumpCoolDemand
+      ? `${y.heatPumpHeatDemand ? `${y.heatPumpHeatDemand}% heating` : ''}${y.heatPumpHeatDemand && y.heatPumpCoolDemand ? ', ' : ''}${y.heatPumpCoolDemand ? `${y.heatPumpCoolDemand}% cooling` : ''}`
+      : (y?.heatPumpHeatDemand === 0 || y?.heatPumpCoolDemand === 0 ? 'None' : '');
+    const quiet = y?.quietEnabled === false ? 'Off' : y?.quietActive === undefined ? '' : y.quietActive ? 'On now' : 'Not now';
+    const scheds = (y?.quietSchedules || []).filter((q) => q.enabled).map((q) => q.name).join(', ');
+    const tiles = [
+      run ? tile('Doing now', run[0], '', run[1]) : '',
+      demand ? tile('Heat pump demand', demand, 'requested by the thermostat') : '',
+      y?.outdoorUnitTemp !== undefined ? tile('Outdoor unit sensor', fT(y.outdoorUnitTemp), 'on the heat pump itself') : '',
+      quiet ? tile('Quiet Mode', quiet, scheds ? `schedules: ${scheds}` : '') : '',
+      y ? tile('Problems', faults.length ? `${faults.length} reported` : 'None', faults.length ? faults.map((f) => `${f.unit}: ${f.info ? f.info.message : `${f.level} ${f.code}`}`).join(', ') : 'all units OK', faults.length ? 'var(--warn)' : 'var(--ok)') : '',
+    ].join('');
+    const list = (y?.faults || []);
+    const units = (y?.units || []).map((u) => `${u.name} (${u.id})`).join(', ');
+    // One row per problem (same code on the same unit), newest first. Older than a year: behind a link.
+    const groups = [];
+    for (const f of list) {
+      const g = groups.find((x) => x.code === f.code && x.unit === f.unit);
+      if (g) { g.count++; g.first = f.at; } else groups.push({ ...f, last: f.at, first: f.at, count: 1 });
+    }
+    const YEAR = 365 * 864e5, now = Date.now();
+    const recent = groups.filter((g) => now - g.last < YEAR), old = groups.filter((g) => now - g.last >= YEAR);
+    const day = (t) => new Date(t).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+    const ago = (t) => { const dd = Math.floor((now - t) / 864e5); return dd < 1 ? 'today' : dd < 60 ? `${dd} day${dd === 1 ? '' : 's'} ago` : dd < 730 ? `${Math.round(dd / 30)} months ago` : `${Math.round(dd / 365)} years ago`; };
+    const activeNow = (g) => faults.some((f) => f.code === g.code && f.unit === g.unit);
+    const ul = (xs) => xs.length ? `<ul style="margin:2px 0 6px 18px;padding:0">${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    const groupHtml = (g) => {
+      const i = g.info;
+      const when = g.count > 1 ? `${g.count} times, last ${day(g.last)} (${ago(g.last)}); first ${day(g.first)}` : `${day(g.last)} (${ago(g.last)})`;
+      const state = activeNow(g) ? '<span class="chip warn">Reported now</span>' : '<span class="chip ok">Not reported now</span>';
+      return `<div class="fault"><div class="actions" style="align-items:baseline"><b class="grow">${i ? esc(i.message) : `Code ${g.code}`}</b>${state}</div>
+        <div class="muted small">${esc(g.unit || (g.unitId ? `unit ${g.unitId}` : 'Unknown unit'))}${i ? ` · Daikin code ${i.hex}` : ` · code ${g.code}`}${i?.status ? ` · ${esc(i.status)}` : ''} · ${when}</div>
+        ${i ? `<details class="small"><summary class="muted">How to resolve (Daikin's guidance)</summary>
+          ${i.otherUnit ? `<div class="muted">Daikin lists this code for ${esc(i.otherUnit)} outdoor units, not yours exactly.</div>` : ''}
+          ${i.actions.length ? `<b>Daikin's corrective actions</b>${ul(i.actions)}` : '<div>Daikin gives no corrective actions for this code.</div>'}
+          ${i.causes.length ? `<b>Possible causes</b>${ul(i.causes)}` : ''}
+          ${i.homeowner ? `<div class="muted">The thermostat shows it as “${esc(i.homeowner)}”.</div>` : ''}</details>` : '<div class="muted small">Not in Daikin\u2019s table for this unit. The thermostat\u2019s alert history may describe it.</div>'}</div>`;
+    };
+    const faultRows = recent.map(groupHtml).join('') + (old.length ? (st.allFaults ? `<div class="muted small" style="margin-top:8px">Older than a year</div>${old.map(groupHtml).join('')}` : '') : '');
+    return `<div class="tiles">${tiles}</div>
+      ${d.problem ? `<div class="tip">⚠︎ ${esc(d.problem)}</div>` : ''}
+      ${list.length ? `<div class="group-title">Daikin's fault history</div>${recent.length ? '' : '<div class="muted small">Nothing in the last year.</div>'}${faultRows}
+        ${old.length ? `<button class="link" id="dh-allfaults">${st.allFaults ? 'Hide older' : `Show ${old.length} older (more than a year ago)`}</button>` : ''}
+        <div class="muted small" style="margin-top:6px">The system keeps its last 25 faults; this can't be cleared from here. “Not reported now” means no unit reports that fault at the moment. Descriptions and guidance are from Daikin's published fault-code table (your system stores codes as numbers; Daikin lists them in hex: 180 = B4). Corrective actions are written for technicians: anything beyond the filter, vents and grilles is a job for one.</div>` : ''}`;
+  }
+
+  async function scan() {
+    st.scanning = true; render();
+    try {
+      const found = await homebridge.request('/discover');
+      const manual = [];
+      for (const m of cfg.devices || []) if (m.host) manual.push(await homebridge.request('/test-local', { host: m.host, port: m.port }));
+      st.local = [...found, ...manual.filter((m) => !found.some((f) => f.host === m.host))];
+    } catch (e) { st.local = []; }
+    st.scanning = false; render();
+  }
+
+  async function cloudStatus() {
+    const r = await homebridge.request('/cloud-status', { email: cfg.email, password: cfg.password }).catch((e) => ({ ok: false, error: e.message }));
+    st.cloud = r; render();
+  }
+
+  async function signIn() {
+    const email = document.getElementById('dh-email').value.trim();
+    const password = document.getElementById('dh-password').value;
+    if (!email || !password) { st.signInError = 'Enter your email and password.'; render(); return; }
+    st.signingIn = true; st.signInError = ''; render();
+    const r = await homebridge.request('/sign-in', { email, password }).catch((e) => ({ ok: false, error: e.message }));
+    st.signingIn = false;
+    if (r.ok) {
+      cfg.email = email; cfg.password = password; delete cfg.localOnly;
+      st.cloud = r; st.editAccount = false;
+      await save();
+      homebridge.toast.success('Signed in. Press Save to finish.');
+    } else {
+      st.signInError = r.error || 'Sign-in failed.';
+    }
+    render();
+  }
+
+  function useLocalOnly() { cfg.localOnly = true; st.editAccount = false; render(); }
+  async function signOut() {
+    delete cfg.email; delete cfg.password; st.cloud = null; st.editAccount = true; await save(); render();
+  }
+
+  /** One card per thermostat: cloud devices merged with what answered on the network. */
+  function thermostats() {
+    const list = [];
+    const local = st.local || [];
+    const cloud = (st.cloud && st.cloud.ok && st.cloud.devices) || [];
+    const usedLocal = new Set();
+    for (const c of cloud) {
+      let l = local.find((x) => norm(x.name) === norm(c.name));
+      if (!l && cloud.length === 1 && local.length === 1) l = local[0];
+      if (l) usedLocal.add(l);
+      list.push({ name: c.name, model: c.model || l?.model, firmware: c.firmware || l?.firmware, cloud: true, local: l });
+    }
+    for (const l of local) if (!usedLocal.has(l)) list.push({ name: l.name || l.host, model: l.model, firmware: l.firmware, cloud: false, local: l });
+    return list;
+  }
+
+  function cardHtml(t) {
+    const l = t.local && t.local.ok ? t.local : null;
+    const running = l ? RUN[l.state] : null;
+    const cls = l && (l.state === 1 || l.state === 2) ? 'cool' : l && (l.state === 3 || l.state === 8) ? 'heat' : '';
+    const dial = l ? `<div class="dial ${cls}"><div>${esc(temp(l.temp, l.units))}<small>${esc(running || '')}</small></div></div>`
+      : `<div class="dial"><div>—<small>&nbsp;</small></div></div>`;
+    const modelName = { ONETOUCH: 'ONE touch', ONEPLUS: 'ONE+', ONELITE: 'ONE lite' }[String(t.model || '').toUpperCase()] || t.model || 'Daikin ONE';
+    const sub = l ? `${MODE[l.mode] || ''} · set ${l.mode === 1 || l.mode === 4 ? temp(l.heat, l.units) : l.mode === 2 ? temp(l.cool, l.units) : `${temp(l.heat, l.units)}–${temp(l.cool, l.units)}`} · ${l.hum ?? '–'}% humidity` : '';
+    const chips = [
+      l ? `<span class="chip ok">Local connection · ${l.ms < 1000 ? 'instant' : 'slow'}</span>`
+        : `<span class="chip warn">Local connection off</span>`,
+      t.cloud ? `<span class="chip ok">Daikin cloud</span>` : cfg.email ? `<span class="chip warn">Not on your Daikin account</span>` : `<span class="chip off">Daikin cloud not set up</span>`,
+    ].join('');
+    const tip = !l ? `<div class="tip">For instant control that also works without internet, turn on the Local API on the thermostat:
+      <b>Menu → Settings → Wi‑Fi → Local API → On</b>. ${t.cloud ? 'Until then it works through the Daikin cloud.' : ''}</div>` : '';
+    return `<div class="tcard">${dial}<div class="grow">
+      <h3>${esc(t.name)}</h3>
+      <div class="muted small">${esc(modelName)}${t.firmware ? ` · firmware ${esc(t.firmware)}` : ''}${sub ? ` · ${esc(sub)}` : ''}</div>
+      <div class="chips">${chips}</div>${tip}</div></div>`;
+  }
+
+  function accountHtml() {
+    if (st.editAccount) {
+      return `
+        <p class="muted small" style="margin-top:-4px">Use the same login as the Skyport Home or Daikin One Home app. It adds outdoor weather, air quality, One Clean, Away, and a backup connection if the thermostat stops answering.</p>
+        <div class="field"><label for="dh-email">Email</label><input id="dh-email" class="form-control" type="email" autocomplete="username" value="${esc(cfg.email || '')}"></div>
+        <div class="field"><label for="dh-password">Password</label><input id="dh-password" class="form-control" type="password" autocomplete="current-password"></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="dh-signin" ${st.signingIn ? 'disabled' : ''}>${st.signingIn ? 'Signing in…' : 'Sign in'}</button>
+          ${cfg.email ? `<button class="link" id="dh-cancel">Cancel</button>` : `<button class="link" id="dh-skip">Use without an account (local only)</button>`}
+        </div>
+        ${st.signInError ? `<div class="error">${esc(st.signInError)}</div>` : ''}
+        <p class="muted small" style="margin:10px 0 0">Your password stays in Homebridge's settings. The plugin keeps a sign-in token and never writes your password to the log.</p>`;
+    }
+    if (!cfg.email) {
+      return `<div class="actions"><span class="muted">Not signed in. Running local only; cloud features are off.</span>
+        <button class="link" id="dh-change">Sign in</button></div>`;
+    }
+    const c = st.cloud;
+    const status = !c ? '<span class="chip">Checking…</span>'
+      : c.ok ? `<span class="chip ok">Connected · ${esc(serverName(c.server))}</span>`
+      : `<span class="chip warn">${esc(c.error || 'Not connected')}</span>`;
+    return `<div class="actions"><div class="grow"><div><b>${esc(maskEmail(cfg.email))}</b></div><div class="chips">${status}</div></div>
+      <button class="link" id="dh-change">Change account</button><button class="link" id="dh-signout">Sign out</button></div>`;
+  }
+
+  function featuresHtml() {
+    const hasCloud = !!cfg.email;
+    return FEATURES.map((g) => `<div class="group-title">${g.group}</div>` + g.items.map(([key, title, desc, def, needsCloud]) => {
+      const on = cfg.features[key] ?? def;
+      const disabled = needsCloud && !hasCloud;
+      return `<div class="toggle-row"><div class="grow"><b>${title}</b><div class="muted small">${desc}${disabled ? ' <i>Needs a Daikin account.</i>' : ''}</div></div>
+        <label class="switch"><input type="checkbox" data-feature="${key}" ${on && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span></span></label></div>`;
+    }).join('')).join('');
+  }
+
+  /** One Clean Auto rules. Saved straight away; the running plugin applies them without a restart. */
+  const AUTO_DEF = { startLevel: 1, startMinutes: 20, stopMinutes: 20, minRunMinutes: 30, restHours: 3, maxPerDay: 3 };
+  function autoHtml() {
+    const a = { ...AUTO_DEF, ...(cfg.oneCleanAuto || {}) };
+    const sel = (key, opts, fmt) => `<select class="form-control" data-auto="${key}" style="max-width:220px">${opts.map((v) =>
+      `<option value="${v}" ${a[key] === v ? 'selected' : ''}>${fmt(v)}${AUTO_DEF[key] === v ? ' (default)' : ''}</option>`).join('')}</select>`;
+    const field = (label, help, control) => `<div class="field"><label>${label}</label><div class="muted small" style="margin-bottom:6px">${help}</div>${control}</div>`;
+    return `<details><summary>One Clean Auto</summary><div style="margin-top:12px">
+      <div class="muted small" style="margin-bottom:10px">Choose <b>Auto</b> on the One Clean tile in Apple Home. The plugin then starts One Clean when indoor <b>particles</b> (dust, smoke, pollen) stay bad, and stops it early once the air is clean. Chemicals (VOCs) don't trigger it: the filter does little for them. Needs the Daikin cloud.</div>
+      ${field('Start when particles are', '', sel('startLevel', [1, 2], (v) => v === 1 ? 'Moderate or worse' : 'High or worse'))}
+      ${field('…for at least', 'A short spike, like cooking smoke, doesn’t count.', sel('startMinutes', [10, 20, 30, 60], (v) => `${v} minutes`))}
+      ${field('Stop early when clean for', 'Daikin stops it after 3 hours anyway.', sel('stopMinutes', [10, 20, 30, 60], (v) => `${v} minutes`))}
+      ${field('Run at least', '', sel('minRunMinutes', [15, 30, 60], (v) => `${v} minutes`))}
+      ${field('Rest between cycles', '', sel('restHours', [1, 2, 3, 6], (v) => `${v} hour${v > 1 ? 's' : ''}`))}
+      ${field('At most', '', sel('maxPerDay', [1, 2, 3, 4, 6], (v) => `${v} cycle${v > 1 ? 's' : ''} a day`))}
+    </div></details>`;
+  }
+
+  /** History recorded by the plugin on this Homebridge server (about every 3 minutes, kept 90 days). */
+  const RANGES = [[1, 'Day'], [7, 'Week'], [30, 'Month'], [90, '3 months']];
+  async function loadHistory(daysBack) {
+    st.histDays = daysBack ?? st.histDays ?? 1;
+    st.history = await homebridge.request('/history', { days: st.histDays }).catch(() => []);
+    render();
+  }
+  const fT = (c) => c === undefined ? '–' : `${Math.round(c * 9 / 5 + 32)}°`;
+  function chartSvg(rows, from, to, series, runs, max) {
+    const W = 600, H = 110, x = (t) => ((t - from) / (to - from)) * W;
+    const vals = series.flatMap((s) => rows.map((r) => s.get(r)).filter((v) => typeof v === 'number'));
+    const lo = series.lo ?? Math.min(...vals), hi = max ?? Math.max(...vals, lo + 1);
+    const y = (v) => H - 6 - ((v - lo) / (hi - lo || 1)) * (H - 14);
+    const lines = series.map((s) => {
+      let d = '', prev;
+      for (const r of rows) {
+        const v = s.get(r); if (typeof v !== 'number') { prev = undefined; continue; }
+        d += `${prev === undefined || r.t - prev > 20 * 60000 ? 'M' : 'L'}${x(r.t).toFixed(1)},${y(v).toFixed(1)}`; prev = r.t;
+      }
+      return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.6"/>`;
+    }).join('');
+    const bands = runs.map((r) => `<rect x="${x(r.start).toFixed(1)}" y="0" width="${Math.max(2, x(r.end) - x(r.start)).toFixed(1)}" height="${H}" fill="${r.by === 'auto' ? '#34c75933' : '#0a84ff33'}"/>`).join('');
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => { const t = from + f * (to - from); const d = new Date(t);
+      const lab = to - from <= 2 * 864e5 ? d.toLocaleTimeString([], { hour: 'numeric' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      return `<text x="${Math.min(W - 30, Math.max(0, f * W - 14))}" y="${H + 12}" font-size="10" fill="currentColor" opacity=".6">${lab}</text>`; }).join('');
+    return `<svg viewBox="0 0 ${W} ${H + 16}" style="width:100%;height:auto;display:block">${bands}<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="currentColor" opacity=".15"/>${lines}${ticks}</svg>`;
+  }
+  const LEVEL = ['Clean', 'Moderate', 'High', 'Very high'];
+  function historyHtml() {
+    const tabs = RANGES.map(([d, l]) => `<button class="link" data-hist="${d}" style="${(st.histDays ?? 1) === d ? 'font-weight:700;text-decoration:underline' : ''}">${l}</button>`).join(' · ');
+    const list = st.history;
+    if (!list) return `<div class="muted small">${tabs}</div><div class="muted small" style="margin-top:6px">Loading…</div>`;
+    if (!list.length || list.every((h) => !h.rows.length)) return `<div class="muted small">${tabs}</div><div class="tip">Nothing recorded yet. The plugin saves a reading about every 3 minutes once the Daikin cloud is connected. Check back in an hour.</div>`;
+    return `<div class="muted small">${tabs}</div>` + list.map((h) => {
+      const s = h.summary, to = Date.now(), from = to - h.days * 864e5, rows = h.rows, runs = s.oneCleanRuns;
+      const legend = (items) => `<div class="muted small" style="margin:8px 0 2px">${items.map(([c, l]) => `<span style="color:${c}">■</span> ${l}`).join(' &nbsp; ')}</div>`;
+      const pct = (v) => v === undefined ? '–' : `${v}%`;
+      return `${list.length > 1 ? `<div class="group-title">${esc(h.name)}</div>` : ''}
+        <div class="kv"><span>Particles moderate or worse</span><b>${pct(s.particlesBadPct)} of the time</b><span class="muted small">${s.particlesEpisodes} stretch${s.particlesEpisodes === 1 ? '' : 'es'}, longest ${s.longestBadMin >= 60 ? `${Math.round(s.longestBadMin / 6) / 10} h` : `${s.longestBadMin} min`}</span></div>
+        <div class="kv"><span>Chemicals (VOC) moderate or worse</span><b>${pct(s.chemicalsBadPct)} of the time</b><span></span></div>
+        <div class="kv"><span>One Clean</span><b>${runs.length} run${runs.length === 1 ? '' : 's'}</b><span class="muted small">${runs.filter((r) => r.by === 'auto').length} by Auto</span></div>
+        <div class="kv"><span>Average indoor / outdoor</span><b>${fT(s.avg.it)} / ${fT(s.avg.ot)}</b><span class="muted small">${s.avg.ih ?? '–'}% / ${s.avg.oh ?? '–'}% humidity</span></div>
+        ${legend([['#ff9f0a', 'Particles'], ['#bf5af2', 'Chemicals'], ['#34c759', 'One Clean by Auto'], ['#0a84ff', 'One Clean by hand']])}
+        <div class="muted small">Level: 0 clean · 1 moderate · 2 high · 3 very high</div>
+        ${chartSvg(rows, from, to, Object.assign([{ get: (r) => r.pl, color: '#ff9f0a' }, { get: (r) => r.vl, color: '#bf5af2' }], { lo: 0 }), runs, 3)}
+        ${legend([['#ff453a', 'Indoor'], ['#64d2ff', 'Outdoor']])}
+        ${chartSvg(rows, from, to, [{ get: (r) => r.it === undefined ? undefined : r.it * 9 / 5 + 32, color: '#ff453a' }, { get: (r) => r.ot === undefined ? undefined : r.ot * 9 / 5 + 32, color: '#64d2ff' }], [])}
+        ${stripHtml(rows, from, to)}
+        <div class="muted small" style="margin-top:4px">${s.rows} readings over ${s.hours} h. Saved only on this Homebridge server. <button class="link" data-csv="${esc(h.uuid)}">Download as CSV</button></div>`;
+    }).join('');
+  }
+
+  /** What the system was doing at each recorded reading: one mark per reading, nothing added up. */
+  function stripHtml(rows, from, to) {
+    const withRun = rows.filter((r) => typeof r.run === 'number');
+    if (!withRun.length) return '';
+    const W = 600, H = 16, x = (t) => ((t - from) / (to - from)) * W;
+    const marks = withRun.map((r, i) => {
+      const next = withRun[i + 1]; const end = next && next.t - r.t < 20 * 60000 ? next.t : r.t + 3 * 60000;
+      const c = STATES[r.run]?.[1]; if (!c) return '';
+      return `<rect x="${x(r.t).toFixed(1)}" y="0" width="${Math.max(0.8, x(end) - x(r.t)).toFixed(1)}" height="${H}" fill="${c}"/>`;
+    }).join('');
+    const seen = [...new Set(withRun.map((r) => r.run))].filter((k) => STATES[k]?.[1]);
+    return `<div class="muted small" style="margin:10px 0 2px">What the system was doing ${seen.map((k) => `&nbsp; <span style="color:${STATES[k][1]}">■</span> ${STATES[k][0]}`).join('')} &nbsp; (blank = idle)</div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:4px">${marks}</svg>`;
+  }
+
+  async function downloadCsv(uuid) {
+    const r = await homebridge.request('/history-csv', { uuid, days: st.histDays ?? 1 }).catch((e) => ({ error: e.message }));
+    if (!r || r.error) { homebridge.toast.error(r?.error || 'Could not export'); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' }));
+    a.download = r.filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  function advancedHtml() {
+    const rows = (cfg.devices || []).map((d, i) => `<div class="manual-row">
+      <input class="form-control" data-manual="${i}" placeholder="192.168.1.50" value="${esc(d.host || '')}">
+      <button class="btn btn-sm btn-outline-secondary" data-remove="${i}">Remove</button></div>`).join('');
+    return `<details ${cfg.devices?.length || cfg.debug ? 'open' : ''}><summary>Advanced</summary>
+      <div style="margin-top:12px">
+        <div class="field"><label>Thermostat addresses (only if it isn't found automatically)</label>
+          <div class="muted small" style="margin-bottom:6px">Needed on networks where Homebridge can't see device announcements, such as separate IoT networks or Docker bridge mode. Give the thermostat a fixed IP in your router first.</div>
+          ${rows}<button class="btn btn-sm btn-outline-secondary" id="dh-add">Add address</button></div>
+        <div class="field"><label for="dh-gap">Minimum Auto gap</label>
+          <div class="muted small" style="margin-bottom:6px">Smallest difference between heat and cool in Auto. Daikin's app is fixed at 5°F; the thermostat accepts 3°F. Set through the Local API, or the Daikin cloud if the Local API is off.</div>
+          <select id="dh-gap" class="form-control" style="max-width:220px"><option value="">Keep the thermostat's setting</option>${[3, 4, 5].map((g) => `<option value="${g}" ${cfg.autoGapF === g ? 'selected' : ''}>${g}°F${g === 5 ? ' (Daikin default)' : ''}</option>`).join('')}</select></div>
+        <div class="field"><label for="dh-poll">Local refresh</label>
+          <select id="dh-poll" class="form-control" style="max-width:220px">${[5, 10, 15, 30, 60].map((s) => `<option value="${s}" ${(cfg.localPollSeconds ?? 10) === s ? 'selected' : ''}>Every ${s} seconds${s === 10 ? ' (recommended)' : ''}</option>`).join('')}</select></div>
+        <div class="field"><label>Child bridge</label><div class="muted small">${cfg._bridge
+          ? '✓ Runs on its own child bridge: saving here restarts only this plugin.'
+          : 'Tip: run it on its own child bridge so your other accessories are never interrupted. Close this window, then on the plugin card choose <b>⋮ → Set Up Child Bridge</b>.'}</div></div>
+        <div class="toggle-row" style="border-top:0"><div class="grow"><b>Debug logging</b><div class="muted small">More detail in the Homebridge log for troubleshooting. Never includes your password or tokens.</div></div>
+          <label class="switch"><input type="checkbox" id="dh-debug" ${cfg.debug ? 'checked' : ''}><span></span></label></div>
+      </div></details>`;
+  }
+
+  function render() {
+    const accountDone = !!cfg.email || cfg.localOnly;
+    const cards = thermostats();
+    const thermoBody = st.scanning && !st.local ? '<div class="skeleton"></div>'
+      : cards.length ? cards.map(cardHtml).join('')
+      : `<div class="tip">No thermostat found yet. Turn on the Local API on the thermostat (<b>Menu → Settings → Wi‑Fi → Local API → On</b>)${cfg.email ? '' : ', or sign in to your Daikin account above'}.</div>`;
+    document.getElementById('app').innerHTML = `
+      <div class="hero">
+        <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true"> <defs> <linearGradient id="dhring" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8ae6ff"/><stop offset="1" stop-color="#ffc27a"/></linearGradient> <clipPath id="dhc"><rect width="512" height="512" rx="112"/></clipPath><linearGradient id="dhw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient><linearGradient id="dhb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18b4f2"/><stop offset="1" stop-color="#0a6fd0"/></linearGradient> </defs> <g clip-path="url(#dhc)"><rect width="512" height="512" fill="url(#dhb)"/><path d="M0 0 H512 V60 L0 452 Z" fill="url(#dhw)"/></g> <circle cx="256" cy="268" r="160" fill="#1c2440" opacity=".45"/> <path d="M154 370 A144 144 0 1 1 358 370" fill="none" stroke="url(#dhring)" stroke-width="26" stroke-linecap="round"/> <circle cx="358" cy="370" r="20" fill="#fff"/> <text x="256" y="318" font-family="-apple-system, Helvetica Neue, Arial" font-size="100" font-weight="700" fill="#fff" text-anchor="middle">72°</text> <path d="M206 200 l22 -18 l22 18 v18 h-44 z" fill="#fff" opacity=".95"/> <circle cx="264" cy="206" r="3.5" fill="#fff"/><circle cx="276" cy="206" r="3.5" fill="#fff"/> <path d="M286 218 a14 14 0 0 1 4 -27 a19 19 0 0 1 36 6 a12 12 0 0 1 -2 21 z" fill="#fff" opacity=".95"/> </svg>
+        <div><h2>Daikin ONE Hybrid</h2><div class="muted small">Fast local control, with the Daikin cloud for everything else.</div></div>
+      </div>
+      ${connLineHtml()}
+      <div class="section"><div class="section-head"><div class="step ${accountDone ? 'done' : ''}">${accountDone ? '✓' : '1'}</div><h3 class="grow">Daikin account</h3></div>${accountHtml()}</div>
+
+      <div class="section"><div class="section-head"><div class="step ${cards.some((c) => c.local?.ok || c.cloud) ? 'done' : ''}">${cards.some((c) => c.local?.ok || c.cloud) ? '✓' : '2'}</div>
+        <h3 class="grow">Your thermostats</h3><button class="link" id="dh-rescan" ${st.scanning ? 'disabled' : ''}>${st.scanning ? 'Searching…' : 'Search again'}</button></div>${thermoBody}</div>
+
+      <div class="section"><div class="section-head"><div class="step">3</div><h3 class="grow">Show in Apple Home</h3></div>
+        <div class="muted small" style="margin-top:-6px">The thermostat always appears. Choose what's added to its tile. Changes apply right away.</div>
+        ${st.featureNote ? `<div class="tip">${st.featureNote}</div>` : ''}${featuresHtml()}</div>
+
+      <div class="section"><div class="section-head"><h3 class="grow">Your system</h3><button class="link" id="dh-status">Refresh</button></div>
+        <div class="muted small" style="margin-top:-6px;margin-bottom:8px">Details Apple Home has no place for.</div>${systemHtml()}</div>
+
+      <div class="section"><div class="section-head"><h3 class="grow">History</h3><button class="link" id="dh-hist">Refresh</button></div>
+        <div class="muted small" style="margin-top:-6px;margin-bottom:8px">Indoor air, temperatures, what the system was doing and One Clean runs, recorded by the plugin.</div>${historyHtml()}</div>
+      <div class="section">${autoHtml()}</div>
+      <div class="section">${advancedHtml()}</div>
+      <div class="footer">Unofficial plugin; not affiliated with or endorsed by Daikin.</div>`;
+    bind();
+  }
+
+  function bind() {
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    on('dh-signin', signIn);
+    on('dh-skip', useLocalOnly);
+    on('dh-cancel', () => { st.editAccount = false; st.signInError = ''; render(); });
+    on('dh-change', () => { st.editAccount = true; render(); });
+    on('dh-signout', signOut);
+    on('dh-rescan', scan);
+    on('dh-status', loadStatus);
+    on('dh-hist', () => loadHistory());
+    document.querySelectorAll('[data-csv]').forEach((el) => el.onclick = () => downloadCsv(el.dataset.csv));
+    on('dh-allfaults', () => { st.allFaults = !st.allFaults; render(); });
+    document.querySelectorAll('[data-hist]').forEach((el) => el.onclick = () => loadHistory(+el.dataset.hist));
+    document.querySelectorAll('[data-auto]').forEach((el) => el.onchange = () => {
+      cfg.oneCleanAuto = { ...(cfg.oneCleanAuto || {}), [el.dataset.auto]: +el.value };
+      applyFeature();
+    });
+    on('dh-add', () => { cfg.devices = [...(cfg.devices || []), { host: '' }]; render(); });
+    const pw = document.getElementById('dh-password');
+    if (pw) pw.onkeydown = (e) => { if (e.key === 'Enter') signIn(); };
+    document.querySelectorAll('[data-feature]').forEach((el) => el.onchange = () => applyFeature(el.dataset.feature, el.checked));
+    document.querySelectorAll('[data-manual]').forEach((el) => el.onchange = () => { cfg.devices[+el.dataset.manual].host = el.value.trim(); save(); scan(); });
+    document.querySelectorAll('[data-remove]').forEach((el) => el.onclick = () => { cfg.devices.splice(+el.dataset.remove, 1); if (!cfg.devices.length) delete cfg.devices; save(); render(); scan(); });
+    const gap = document.getElementById('dh-gap'); if (gap) gap.onchange = () => { if (gap.value) cfg.autoGapF = +gap.value; else delete cfg.autoGapF; applyFeature(); setTimeout(loadStatus, 8000); };
+    const poll = document.getElementById('dh-poll'); if (poll) poll.onchange = () => { cfg.localPollSeconds = +poll.value; save(); };
+    const dbg = document.getElementById('dh-debug'); if (dbg) dbg.onchange = () => { cfg.debug = dbg.checked; save(); };
+  }
+
+  init();
+})();
+</script>

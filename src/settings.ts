@@ -1,0 +1,39 @@
+export const PLATFORM_NAME = 'DaikinOneHybrid';
+export const PLUGIN_NAME = 'homebridge-daikin-one-hybrid';
+
+export interface ManualDevice {
+  /** Fixed IP/hostname, for networks where mDNS discovery can't reach the thermostat. */
+  host: string;
+  port?: number;
+  /** Optional: name of the matching thermostat in the Daikin account, when names differ. */
+  cloudName?: string;
+}
+
+export interface HybridConfig {
+  platform: string;
+  name?: string;
+  email?: string;
+  password?: string;
+  discovery?: boolean; // default true
+  devices?: ManualDevice[];
+  localPollSeconds?: number; // default 10
+  /** Minimum heat/cool gap in Auto, °F (3, 4 or 5). Unset: leave the thermostat's own setting. */
+  autoGapF?: number;
+  features?: {
+    fan?: boolean; // default true
+    emergencyHeatSwitch?: boolean; // default true
+    outdoorSensors?: boolean; // default true
+    airQuality?: boolean; // default true
+    filter?: boolean; // default true
+    humidity?: boolean; // default true
+    oneClean?: boolean; // default true
+    filterResetSwitch?: boolean; // default false: a Reset Filter switch next to One Clean
+    problemAlert?: boolean; // default true: "System Problem" sensor, on while Daikin reports a fault
+    stateSensors?: boolean; // default false: read-only Heating / Cooling / Fan sensors for automations
+    separateTiles?: boolean; // default false: Circulate Air, One Clean and Emergency Heat as their own accessories
+    cloudNoResponse?: boolean; // default false: Apple Home marks the WHOLE grouped thermostat "No Response" if any item fails
+  };
+  /** One Clean Auto rules (see core/autoClean.ts for defaults). */
+  oneCleanAuto?: { startLevel?: number; startMinutes?: number; stopMinutes?: number; minRunMinutes?: number; restHours?: number; maxPerDay?: number };
+  debug?: boolean;
+}
