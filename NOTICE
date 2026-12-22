@@ -10,3 +10,6 @@ This project was written from scratch. Its knowledge of the Daikin cloud and Loc
 - Field facts (API names and behaviour only, no code) from the daikinskyport Home Assistant integration
   (apetrycki/daikinskyport) and the c4-daikin-local design notes (corytron).
 - Daikin's public Local API and Open API documentation.
+
+Fault-code descriptions shown on the settings page come from Daikin's published unitary fault-code table
+(https://airintelligence.com/daikinone/ErrorCodes-Unitary.htm), © Daikin, included unchanged for reference.

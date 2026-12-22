@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest something the plugin could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: What should happen in Apple Home or on the settings page?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What would it help you do? Where does the Daikin app show it, if it does?
+  - type: input
+    id: system
+    attributes:
+      label: Thermostat and system
+      placeholder: e.g. ONE touch, heat pump with backup heat

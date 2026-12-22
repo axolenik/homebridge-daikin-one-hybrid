@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.1.0
+## 0.1.1 (2026-12-22)
+- README rewritten: requirements, full setup with child bridge pairing, configuration reference, limitations,
+  troubleshooting, privacy, updating and removing, support.
+- Settings screen: clearer wording; "use without an account" is remembered; read-only state of Daikin's new server
+  is shown; backup heat named the same everywhere.
+- New installs no longer log a one-time humidity refresh meant only for test builds.
+- Log messages use the same names as the settings screen.
+- Feature request template; credit for Daikin's fault-code table in NOTICE.
+
+## 0.1.0 (2026-12-22)
 First public release.
 
 - Local control through the thermostat's Local API, with the Daikin cloud for extras and automatic failover between them.

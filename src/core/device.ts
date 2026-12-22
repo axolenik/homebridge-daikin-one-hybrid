@@ -164,7 +164,7 @@ export class ThermostatDevice extends EventEmitter {
       this.snap.extras = cloudToExtras(this.cloudRaw);
       this.snap.extrasUpdatedAt = Date.now();
       if (Date.now() >= this.ignoreCloudCoreUntil) this.cloudCore = cloudToCore(this.cloudRaw, c.name);
-      if (!this.snap.cloudOk) this.o.log.info(`${this.label}: Daikin cloud connected (${c.session.activeHost})`);
+      if (!this.snap.cloudOk) this.o.log.info(`${this.label}: Daikin cloud connected${c.session.activeHost === 'skyport' ? ' (new Skyport server, read-only for now)' : ''}.`);
       this.snap.cloudOk = true;
       this.cloudWarned = undefined;
     } catch (e) {

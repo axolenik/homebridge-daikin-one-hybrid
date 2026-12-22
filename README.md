@@ -1,63 +1,86 @@
 <p align="center"><img src="assets/icon.png" width="128" alt="Daikin ONE Hybrid icon"></p>
 
-# Daikin ONE Hybrid for Homebridge (unofficial)
+# Daikin ONE Hybrid for Homebridge
 
-**For Daikin ONE touch & ONE+ thermostats.**
+[![npm](https://img.shields.io/npm/v/homebridge-daikin-one-hybrid)](https://www.npmjs.com/package/homebridge-daikin-one-hybrid)
+[![Tests](https://github.com/axolenik/homebridge-daikin-one-hybrid/actions/workflows/test.yml/badge.svg)](https://github.com/axolenik/homebridge-daikin-one-hybrid/actions/workflows/test.yml)
+[![License](https://img.shields.io/npm/l/homebridge-daikin-one-hybrid)](LICENSE)
 
-Fast **local** control of Daikin ONE touch / ONE+ thermostats, the **Daikin cloud** for everything the Local API can't do,
-and **automatic failover** between the two. One login, automatic discovery, one clean tile in Apple Home.
+Apple Home control for **Daikin ONE touch and ONE+** thermostats: fast **local** control through the thermostat's
+Local API, the **Daikin cloud** for everything the Local API can't do, and **automatic failover** between the two.
 
-> Status: first release (0.1.0). Tested on a Daikin ONE touch with a heat pump. Not made by or affiliated with Daikin.
+> **Unofficial.** Not made by, affiliated with, or endorsed by Daikin. Changes you make go to your real heating and
+> cooling equipment; use at your own risk. Tested on a Daikin ONE touch with a heat pump.
 
-## Why
-| | Cloud-only plugins | Local-only plugins | **Daikin ONE Hybrid** |
-|---|---|---|---|
-| Instant response | – | ✓ | ✓ |
-| Works when the internet is down | – | ✓ | ✓ |
-| Outdoor temp/humidity, air quality, One Clean | ✓ | – | ✓ |
-| Native humidity slider and air filter status on One Clean (optional Reset Filter switch) | – | – | ✓ |
-| Automatic local ⇄ cloud failover | – | – | ✓ |
-| Finds thermostats automatically, survives IP changes | – | – | ✓ |
-| Works with Daikin's new cloud server (api.skyportcloud.com, read-only for now) | – | – | ✓ |
-| One accessory with grouped services | – | ✓ | ✓ |
+## Contents
+[Features](#features) · [Requirements](#requirements) · [Setup](#setup) · [In Apple Home](#in-apple-home) ·
+[Configuration](#configuration) · [When the cloud or internet is down](#when-the-daikin-cloud-or-the-internet-is-down) ·
+[Limitations](#limitations) · [Troubleshooting](#troubleshooting) · [Compatibility](#compatibility) ·
+[Privacy and security](#privacy-and-security) · [Updating and removing](#updating-and-removing) · [Support](#support)
+
+## Features
+- **Local control**: instant response, keeps working without internet.
+- **Daikin cloud extras** (optional login): outdoor weather and air quality, indoor air quality, humidity target,
+  One Clean, Circulate Air speed, filter reminder, fault reporting.
+- **Automatic failover**: if the thermostat stops answering locally, control continues through the cloud.
+- **Automatic discovery**: thermostats are found on your network and followed if their IP address changes.
+- **One Clean Auto**: runs Daikin's One Clean when indoor particles stay high, within limits you set.
+- **System Problem alerts**: a sensor that turns on for faults, with Daikin's own descriptions on the settings page.
+- **History**: 90 days of indoor air, temperature and humidity readings on the settings page, kept on your server.
+- **Guided settings screen**; feature switches apply without a restart.
+
+## Requirements
+- A Daikin ONE touch or ONE+ thermostat on your home Wi‑Fi.
+- [Homebridge](https://homebridge.io) 1.8 or 2.x with the Homebridge UI, on Node.js 22, 24 or 26, on the same network.
+- Optional: the login of the Daikin One Home app (formerly Skyport Home) for the cloud extras.
 
 ## Setup
-1. On the thermostat: **Settings → Wi-Fi → Local API → ON** (recommended).
-2. Install the plugin and open its settings. Thermostats on your network are found automatically.
-3. Optional: sign in with your Daikin app login for the cloud extras.
-4. Add it to Apple Home: scan the bridge's code. Running the plugin on its own child bridge is recommended.
+1. **Turn on the Local API** on the thermostat (recommended, for instant control that works without internet):
+   1. Update the thermostat to its latest software.
+   2. On the thermostat: **Settings → Wi‑Fi → Local API → On**.
+2. **Install the plugin**: in the Homebridge UI open **Plugins**, search for **Daikin ONE Hybrid**, and install it.
+3. **Open its settings.** Thermostats on your network are found automatically. Optional: sign in with your Daikin
+   One Home app email and password for the cloud extras, then press **Save**.
+4. **Run it on its own child bridge** (recommended): on the plugin card choose **⋮ → Child Bridge Config**, turn on
+   **Use Child Bridge**, and save. Restart Homebridge if asked.
+5. **Add it to Apple Home**: in the Home app tap **+ → Add Accessory** and scan the QR code shown in
+   **⋮ → Child Bridge Config**. Then put the bridge in the thermostat's room (any Daikin accessory → Settings → Bridge).
+
+No Local API? The plugin can run through the Daikin cloud alone: slower, and only while the internet is up.
 
 ## In Apple Home
 | Daikin app | Apple Home |
 |---|---|
 | Mode (auto / cool / heat / off), temperatures | Thermostat tile |
-| Emergency heat (heat strips only) | Emergency Heat switch (heat pumps) |
+| Emergency heat | **Emergency Heat** switch (heat pumps with backup heat strips) |
 | Humidity: dehumidify above … % | Humidity slider on the thermostat |
-| Air quality → circulate air | Circulate Air fan (On = always on, Off = auto; low / medium / high speed) |
-| Air quality → one clean | One Clean air purifier: Off, On (Daikin's 3-hour cycle), **Auto** (see below) |
+| Air quality → Circulate Air | Circulate Air fan (On = always on, Off = auto; low / medium / high speed) |
+| Air quality → One Clean | One Clean air purifier: Off, On (Daikin's 3-hour cycle), **Auto** (see below) |
 | Indoor air quality | Air quality sensor on the thermostat |
 | Outdoor weather and air quality | **Outdoor** tile (temperature, humidity, AQI), to put in any room |
 | Faults reported by the system | **System Problem** sensor (turn on its notifications in the Home app) |
 | What the system is doing | Optional read-only **Heating**, **Cooling**, **Fan Running** sensors for automations |
-| Reminders → media filter, restart timer | Filter life and **Change Soon** on One Clean (the ⓘ). Apple Home has no reset button: turn on the optional **Reset Filter** switch, or reset in the Daikin app, on the thermostat, or in an app like Eve |
+| Reminders → media filter | Filter life and **Change Soon** on One Clean (the ⓘ)¹ |
+
+¹ Apple Home has no button to reset a filter. After replacing it, use the optional **Reset Filter** switch, the Daikin app, the thermostat, or an app such as Eve.
 
 Circulate Air, One Clean and Emergency Heat are grouped in the thermostat's tile; in the Home app use **Show as Separate Tiles** to split them. Or turn on **Separate tiles** in the plugin settings (before or after adding the bridge) to make each its own accessory from the start. New accessories go in the bridge's room, so put the bridge in the thermostat's room first (any Daikin accessory → Settings → Bridge).
 
 ### Tested in Apple Home
 
 Apple does not publish which HomeKit values the Home app shows, so this table lists only what was checked by hand in
-the Home app (iPhone and Mac, December 2026, ONE touch thermostat). "Untested" means it was not checked, not that it fails.
+the Home app (iPhone and Mac, iOS 26, December 2026, ONE touch thermostat). "Untested" means it was not checked, not that it fails.
 
 | Feature | In Apple Home | Notes |
 |---|---|---|
-| Temperature, mode, Auto range | Shown | Thermostat tile and page ("Keep between 77–80") |
+| Temperature, mode, Auto range | Shown | Thermostat tile and page ("Keep between …") |
 | Desired Humidity (upper end, dehumidify) | Shown | Thermostat settings; saves the exact value in steps of 5 |
 | Lower humidity end, overcool to dehumidify | Not shown | Apple has one humidity target; set these in the Daikin app |
 | Grouped tile ("2 On • 2 Off") and Show as Separate Tiles | Shown | Apple's own grouping; the choice is kept |
 | Separate tiles option | Shown | New accessories go in the bridge's room |
 | Circulate Air on/off | Shown | Fan tile |
 | Circulate Air speed | Untested | |
-| One Clean Off / On (Auto) | Shown | "Idle" while Auto is waiting |
+| One Clean Off / On / Auto | Shown | "Idle" while Auto is waiting |
 | Emergency Heat switch | Shown | Switch tile; heating itself untested |
 | Air filter life and "Change Soon" | Shown on One Clean | The ⓘ on One Clean; not shown when attached to the thermostat |
 | Filter reset | Not shown | No reset button in Apple Home; use the Reset Filter switch option, Eve or the Daikin app |
@@ -81,13 +104,64 @@ Nothing is estimated: no energy totals or costs. Faults are described with Daiki
 **System Problem** turns on while any unit reports a fault, and for an hour when a new entry appears in Daikin's fault list,
 so a short fault still reaches your phone. Faults already listed when you install the plugin never alert.
 
-### History
+### History and settings screen
 The plugin records indoor air (particles, chemicals), temperatures, humidity and One Clean runs about every 3 minutes,
 kept 90 days on your Homebridge server only. The settings screen shows charts, what the system was doing, and figures for a day, week, month or 3 months, and can download the readings as CSV.
-Feature switches in the settings apply right away, with no restart.
-
 The settings screen also shows **Your system**: filter and service reminders, the outdoor and indoor unit models,
 the connection in use, and the network port Apple Home connects on.
+
+## Configuration
+Everything is set on the plugin's settings screen. For reference, the options in `config.json`:
+
+| Option | Default | What it does |
+|---|---|---|
+| `email`, `password` | – | Daikin One Home app login. Optional; without it the plugin runs local-only. |
+| `discovery` | `true` | Find thermostats on the network automatically. |
+| `devices` | – | Thermostats to add by address: `host` (IP or hostname), `port` (default 80), `cloudName` (its name in the Daikin app, if different). |
+| `localPollSeconds` | `10` | How often the thermostat is read locally (5–300 seconds). |
+| `autoGapF` | thermostat's | Minimum gap between heat and cool in Auto: 3, 4 or 5 °F. |
+| `features.fan` | `true` | Circulate Air fan. |
+| `features.emergencyHeatSwitch` | `true` | Emergency Heat switch (heat pumps with backup heat). |
+| `features.outdoorSensors` | `true` | Outdoor temperature and humidity (cloud). |
+| `features.airQuality` | `true` | Indoor and outdoor air quality (cloud). |
+| `features.humidity` | `true` | Humidity target on the thermostat (cloud). |
+| `features.oneClean` | `true` | One Clean air purifier with Auto (cloud, needs Daikin's air quality sensor). |
+| `features.filter` | `true` | Filter life and Change Soon, shown on One Clean (cloud). |
+| `features.filterResetSwitch` | `false` | A Reset Filter switch next to One Clean. |
+| `features.problemAlert` | `true` | System Problem sensor (cloud). |
+| `features.stateSensors` | `false` | Read-only Heating, Cooling and Fan Running sensors. |
+| `features.separateTiles` | `false` | Circulate Air, One Clean and Emergency Heat as separate accessories. |
+| `oneCleanAuto.*` | see above | Start level, start/stop minutes (5–240), minimum run (10–180 min), rest (0–24 h), cycles a day (1–8). |
+| `debug` | `false` | Extra detail in the Homebridge log. |
+
+Feature switches apply right away. Login, discovery and thermostat addresses apply after the plugin restarts.
+
+## When the Daikin cloud or the internet is down
+| Keeps working (local) | Paused until it's back |
+|---|---|
+| Mode, temperatures, Circulate Air on/off, Emergency Heat, indoor temperature and humidity | One Clean (Auto waits), fan speed, humidity target, filter and air quality updates, History |
+
+The **Outdoor** tile shows *No Response* while the cloud is down: that's the sign. Paused controls flip back if pressed.
+The thermostat itself is never marked *No Response* for a cloud problem. Without the Local API everything runs through the cloud.
+
+## Limitations
+- Accounts on Daikin's new server (api.skyportcloud.com) are **read-only** for now: control needs the Local API, and
+  One Clean, fan speed, the humidity target and filter reset can't be changed through the cloud.
+- Apple Home has one humidity target: the plugin uses it for dehumidifying. The lower humidity limit and overcool
+  are set in the Daikin app.
+- Apple Home has no filter reset button (see the optional Reset Filter switch).
+- Cloud values (outdoor, air quality, filter, faults) refresh about every 3 minutes, Daikin's limit.
+- The settings screen shows temperatures in °F.
+
+## Troubleshooting
+| Problem | What to check |
+|---|---|
+| No thermostat found | Local API on (Setup step 1); thermostat and Homebridge on the same network. Across VLANs or in Docker without host networking, discovery can't see it: add it by IP in the settings. Or sign in to use the cloud. |
+| "Not on your Daikin account" | The thermostat is not on the login entered. Check the account in the Daikin app. If the thermostat has a different name there, set it as `cloudName`. |
+| Sign-in fails | Use the Daikin One Home app login. After repeated failures the plugin pauses sign-in for a while, so the account isn't locked. |
+| Outdoor shows No Response | The Daikin cloud or the internet is down. It comes back on its own. |
+| A control flips back | It needs the cloud (see the table above) and the cloud is unreachable, or your account is read-only. |
+| Need more detail | Turn on **Debug logging** in the settings and check the Homebridge log, then [open an issue](https://github.com/axolenik/homebridge-daikin-one-hybrid/issues/new/choose). |
 
 ### Docker
 Automatic discovery uses mDNS: run the Homebridge container with host networking, or add the thermostat by IP.
@@ -99,7 +173,7 @@ Apple Home connects to Homebridge on a port that Homebridge picks at start. To k
 ## Compatibility
 | Thermostat | Status |
 |---|---|
-| Daikin ONE touch (DTST-TOU-A) | Tested daily (local + cloud) |
+| Daikin ONE touch (DTST-TOU-A) | Tested (local + cloud) |
 | Daikin ONE+ | Expected to work: same Daikin cloud, and Daikin lists it for the Local API |
 | Amana smart thermostats | Expected to work: Daikin lists them for the Local API |
 | Daikin ONE lite, Goodman smart thermostat | Cloud only at best: Daikin says no Local API v1.0 support. Untested |
@@ -110,25 +184,30 @@ The plugin reads what your system has and only shows that, so no settings need c
 - **Humidity**: dehumidify through the AC, or humidify only when a humidifier is installed.
 - **Auto mode gap** (minimum heat/cool spacing) is left as the thermostat has it unless you set one.
 
-Running a different model or system? Please open an issue with what works and what doesn't. That's how support grows.
+Running a different model or system? Please [open an issue](https://github.com/axolenik/homebridge-daikin-one-hybrid/issues/new/choose) with what works and what doesn't.
 
-## When the Daikin cloud or the internet is down
-| Keeps working (local) | Paused until it's back |
-|---|---|
-| Mode, temperatures, Circulate Air on/off, Emergency Heat, indoor temperature and humidity | One Clean (Auto waits), fan speed, humidity target, filter and air quality updates, History |
-
-The **Outdoor** tile shows *No Response* while the cloud is down: that's the sign. Paused controls flip back if pressed.
-The thermostat itself is never marked *No Response* for a cloud problem. Without the Local API everything runs through the cloud.
-
-## Security
-Daikin's Local API has no password: once it's on, any device on your home network can control the thermostat.
-That's Daikin's design. Keep the thermostat on a network you trust (or a separate IoT network, adding it by IP here).
-
-## How routing works
-- Thermostat mode, setpoints, fan, temperature, humidity: **local first**, cloud if the thermostat stops answering.
-- Outdoor sensors, air quality, filter, humidity target, One Clean, Circulate Air speed: **cloud**.
-- The thermostat is never hammered: one request at a time, pauses after changes, rapid taps merged into one change.
+## Privacy and security
+- No analytics or tracking. The plugin talks only to your thermostat and Daikin's servers (api.daikinskyport.com,
+  api.skyportcloud.com).
 - Your password stays in Homebridge's config; the plugin stores only a login token, and never logs either.
+- Login token, device list and history are kept in Homebridge's storage folder, readable only by Homebridge.
+- Daikin's Local API has no password: once it's on, any device on your home network can control the thermostat.
+  That is Daikin's design. Keep the thermostat on a network you trust (or a separate IoT network, adding it by IP).
+
+## How it works
+- Mode, temperatures, fan and indoor readings: **local first**, the cloud if the thermostat stops answering.
+- Outdoor sensors, air quality, filter, humidity target, One Clean and Circulate Air speed: **cloud**.
+- The thermostat gets one request at a time, with pauses after changes; rapid taps are merged into one change.
+
+## Updating and removing
+- **Update**: Homebridge UI → **Plugins** → **Update** on the plugin card. See the [changelog](CHANGELOG.md).
+- **Remove**: uninstall it from the plugin card, then remove the bridge in the Home app (any Daikin accessory →
+  Settings → Bridge → Remove Bridge From Home). The plugin's files in the Homebridge storage folder start with
+  `daikin-one-hybrid` and can be deleted.
+
+## Support
+Questions and problems: [GitHub issues](https://github.com/axolenik/homebridge-daikin-one-hybrid/issues/new/choose). Please include your thermostat model, plugin version
+and the relevant lines of the Homebridge log (with debug logging on). Never post your password.
 
 ## Development
 ```
@@ -137,4 +216,4 @@ npm test     # unit tests + thermostat simulator
 npm run build
 ```
 
-See NOTICE for credits. Licensed under Apache-2.0.
+Credits are in [NOTICE](NOTICE). Licensed under [Apache-2.0](LICENSE).

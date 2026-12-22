@@ -1,8 +1,8 @@
 {
   "name": "homebridge-daikin-one-hybrid",
   "displayName": "Daikin ONE Hybrid",
-  "version": "0.1.0",
-  "description": "Unofficial. Local + cloud control for Daikin ONE touch and ONE+ thermostats with automatic failover, auto-discovery and a guided setup screen.",
+  "version": "0.1.1",
+  "description": "Unofficial Homebridge plugin for Daikin ONE touch and ONE+ thermostats: fast Local API control, Daikin cloud extras and automatic failover.",
   "author": "axolenik",
   "homepage": "https://github.com/axolenik/homebridge-daikin-one-hybrid#readme",
   "repository": {
@@ -27,7 +27,9 @@
     "skyport",
     "thermostat",
     "local",
-    "supports-hap"
+    "supports-hap",
+    "homebridge",
+    "hvac"
   ],
   "files": [
     "dist",
