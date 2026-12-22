@@ -26,6 +26,8 @@ export interface DeviceOptions {
   localPollMs?: number; // default 10 s
   cloudPollMs?: number; // default 180 s, never less (Daikin's limit)
   writeDebounceMs?: number; // merge rapid taps, default 400 ms
+  /** After a missed local answer, check again this soon (default 1 s) instead of waiting for the next routine check. */
+  localConfirmMs?: number;
   log: DeviceLog;
   /** Called when the local connection is lost, so discovery can look for a new IP. */
   onLocalLost?: () => void;
@@ -66,12 +68,19 @@ export class ThermostatDevice extends EventEmitter {
   private readonly localPollMs: number;
   private readonly cloudPollMs: number;
   private readonly debounceMs: number;
+  private readonly localConfirmMs: number;
+  /** A quick re-check after a missed local answer is scheduled or running. */
+  private confirmTimer?: ReturnType<typeof setTimeout>;
+  private localPolling = false;
+  /** Daikin's cloud says the thermostat itself is offline (no power or no Wi-Fi). */
+  private cloudSaysOffline = false;
 
   constructor(private o: DeviceOptions) {
     super();
     this.localPollMs = Math.max(5000, o.localPollMs ?? 10_000);
     this.cloudPollMs = Math.max(180_000, o.cloudPollMs ?? 180_000);
     this.debounceMs = o.writeDebounceMs ?? 400;
+    this.localConfirmMs = o.localConfirmMs ?? 1000;
   }
 
   get label(): string {
@@ -114,7 +123,8 @@ export class ThermostatDevice extends EventEmitter {
       void this.pollLocal();
       this.timers.push(
         setInterval(() => {
-          if (localRetryDue(this.localDown, this.lastLocalAttempt, Date.now())) void this.pollLocal();
+          if (!this.confirmTimer && localRetryDue(this.localDown, this.lastLocalAttempt, Date.now()))
+            void this.pollLocal();
         }, this.localPollMs),
       );
     }
@@ -153,7 +163,8 @@ export class ThermostatDevice extends EventEmitter {
       void this.pollLocal();
       this.timers.push(
         setInterval(() => {
-          if (localRetryDue(this.localDown, this.lastLocalAttempt, Date.now())) void this.pollLocal();
+          if (!this.confirmTimer && localRetryDue(this.localDown, this.lastLocalAttempt, Date.now()))
+            void this.pollLocal();
         }, this.localPollMs),
       );
     }
@@ -164,18 +175,34 @@ export class ThermostatDevice extends EventEmitter {
     this.stopped = true;
     this.timers.forEach(clearInterval);
     if (this.pendingTimer) clearTimeout(this.pendingTimer);
+    if (this.confirmTimer) clearTimeout(this.confirmTimer);
   }
 
   async pollLocal(): Promise<void> {
     const local = this.o.local;
-    if (!local || this.stopped) return;
+    if (!local || this.stopped || this.localPolling) return;
+    this.localPolling = true;
     this.lastLocalAttempt = Date.now();
+    try {
+      await this.readLocal(local);
+    } finally {
+      this.localPolling = false;
+    }
+  }
+
+  private async readLocal(local: LocalClient): Promise<void> {
     try {
       this.localCore = localInfoToCore(await local.getInfo());
       this.localCoreAt = Date.now();
-      if (this.localDown) this.o.log.info(`${this.label}: local connection is back (${local.host})`);
+      if (this.localDown) {
+        this.o.log.info(`${this.label}: local connection is back (${local.host})`);
+        // The cloud was failing too (e.g. the thermostat had no Wi-Fi): ask it now instead of at the next
+        // routine check, so cloud-only tiles (Outdoor, air quality) recover with the thermostat.
+        if (this.o.cloud && !this.snap.cloudOk) void this.pollCloud();
+      }
       this.localFails = 0;
       this.localDown = false;
+      this.cloudSaysOffline = false;
     } catch (e) {
       if (e instanceof LocalApiError && e.busy) return; // answered, just busy: not a lost connection
       this.localFails++;
@@ -189,6 +216,13 @@ export class ThermostatDevice extends EventEmitter {
         this.o.onLocalLost?.();
       } else if (this.localDown) {
         this.o.onLocalLost?.(); // keep looking for it (the thermostat may have a new address)
+      } else if (!this.stopped) {
+        // One miss is not an outage yet: confirm within seconds instead of waiting for the next routine check.
+        if (this.confirmTimer) clearTimeout(this.confirmTimer);
+        this.confirmTimer = setTimeout(() => {
+          this.confirmTimer = undefined;
+          void this.pollLocal();
+        }, this.localConfirmMs);
       }
     }
     this.publish();
@@ -212,6 +246,7 @@ export class ThermostatDevice extends EventEmitter {
           `${this.label}: Daikin cloud connected${c.session.activeHost === 'skyport' ? ' (new Skyport server, read-only for now)' : ''}.`,
         );
       this.snap.cloudOk = true;
+      this.cloudSaysOffline = false;
       this.cloudWarned = undefined;
     } catch (e) {
       // Warn once per kind of problem, not on every retry (e.g. while sign-in is paused for hours).
@@ -224,6 +259,13 @@ export class ThermostatDevice extends EventEmitter {
         );
       }
       this.snap.cloudOk = false;
+      if (e instanceof CloudError && e.kind === 'offline' && !this.cloudSaysOffline) {
+        this.cloudSaysOffline = true;
+        if (!this.o.local || this.localDown)
+          this.o.log.warn(
+            `${this.label}: Daikin reports the thermostat offline (no power or no Wi-Fi): Apple Home shows No Response until it answers.`,
+          );
+      }
     }
     this.publish();
   }
@@ -264,6 +306,8 @@ export class ThermostatDevice extends EventEmitter {
 
   /** Neither connection has answered for a while: Apple Home should say "No Response", not show old values. */
   get stale(): boolean {
+    // Neither path can reach the thermostat, and Daikin confirms it is offline: say so at once.
+    if (this.cloudSaysOffline && (!this.o.local || this.localDown)) return true;
     return !this.snap.coreUpdatedAt || Date.now() - this.snap.coreUpdatedAt > STALE_MS;
   }
 
@@ -313,6 +357,7 @@ export class ThermostatDevice extends EventEmitter {
       waiters.forEach((w) => w.resolve());
     } catch (e) {
       this.o.log.error(`${this.label}: change failed: ${(e as Error).message}`);
+      if (e instanceof CloudError && e.kind === 'offline') this.cloudSaysOffline = true;
       waiters.forEach((w) => w.reject(e as Error));
       // Put the tile back to what the thermostat really has, then re-check.
       this.holdCoreUntil = 0;

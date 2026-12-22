@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 (2026-12-22)
+- Faster switch to the cloud: after one missed answer the Local API is checked again within 1 s, so an outage
+  is confirmed in about 15–25 s instead of 30–35 s (still 3 missed answers, so short Wi-Fi delays don't switch).
+- When the Local API is unreachable and Daikin reports the thermostat offline (no power or no Wi-Fi), Apple Home
+  shows No Response at once instead of the last values for up to 10 minutes.
+- When the thermostat answers again after an outage, the Daikin cloud is asked at once, so Outdoor and other
+  cloud tiles recover with it instead of up to 3 minutes later.
+
 ## 0.2.0 (2026-12-22)
 - Fixed: switching Emergency Heat off changed any mode to Heat (scenes include the switch as "off"). Off now only
   leaves emergency heat, and returns to the mode used before it (Heat if unknown).
