@@ -26,7 +26,10 @@ Local API, the **Daikin cloud** for everything the Local API can't do, and **aut
 - **Automatic discovery**: thermostats are found on your network and followed if their IP address changes.
 - **One Clean Auto**: runs Daikin's One Clean when indoor particles stay high, within limits you set.
 - **System Problem alerts**: a sensor that turns on for faults, with Daikin's own descriptions on the settings page.
-- **History**: indoor air, temperature and humidity charts on the settings page, kept on your server for 90 days, 6 months or a year.
+- **History**: heating, cooling, indoor air, temperature and humidity on one page, from the last hour to a year, with CSV
+  download. Kept on your Homebridge server for 90 days, 6 months or a year.
+- **Local page** (optional, off by default): your system and its history in any browser at home. Information only.
+- **Your data for other programs** (optional, off by default): read it as JSON at home, or have each reading sent to your own server.
 - **Away and Schedule switches** (optional, off by default).
 - **Guided settings screen**; feature switches apply without a restart.
 
