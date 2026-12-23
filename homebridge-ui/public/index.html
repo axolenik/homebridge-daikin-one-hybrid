@@ -1,28 +1,31 @@
 <div id="app" class="dh"></div>
 
 <style>
-  .dh { --ok:#1f9d55; --warn:#d97706; --bad:#dc3545; --accent:#ff8a3d; --line:rgba(128,128,128,.22); --soft:rgba(128,128,128,.08); --muted:rgba(128,128,128,1);
-        font-size:14px; line-height:1.45; }
+  .dh { --warn:#b45f06; --bad:#d70015; --soft:var(--track); --muted:var(--mute); color:var(--ink);
+        font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+  .dh.dark { --warn:#ffb340; --bad:#ff6961; }
   .dh * { box-sizing:border-box; }
+  .dh button, .dh input, .dh select { font-family:inherit; }
   .dh h2 { font-size:1.25em; font-weight:650; margin:0; }
-  .dh h3 { font-size:1em; font-weight:650; margin:0 0 2px; }
+  .dh h3 { font-size:17px; font-weight:650; margin:0 0 2px; }
   .dh .muted { color:var(--muted); }
   .dh .small { font-size:.86em; }
   .dh .hero { display:flex; gap:14px; align-items:center; margin:4px 0 18px; }
   .dh .logo { width:46px; height:46px; flex:none; }
-  .dh .section { border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
+  .dh .section { background:var(--group); border-radius:22px; padding:16px; margin-bottom:14px; }
   .dh .section-head { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
   .dh .step { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:.8em; font-weight:700;
               background:var(--soft); border:1px solid var(--line); flex:none; }
-  .dh .step.done { background:var(--ok); border-color:var(--ok); color:#fff; }
+  .dh .step.done { background:#1f7f38; border-color:#1f7f38; color:#fff; }
   .dh .grow { flex:1; min-width:0; }
   .dh .field { margin-bottom:10px; }
   .dh .field label { display:block; font-size:.85em; font-weight:600; margin-bottom:4px; }
   .dh .actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .dh .link { background:none; border:0; padding:0; color:inherit; text-decoration:underline; cursor:pointer; font-size:.9em; opacity:.8; }
+  .dh .link { background:none; border:0; padding:0; color:var(--coolT); cursor:pointer; font-size:.95em; }
+  @media (hover:hover) and (pointer:fine) { .dh .link:hover { text-decoration:underline; } }
   .dh .error { color:var(--bad); font-size:.9em; margin-top:8px; }
   /* thermostat card */
-  .dh .tcard { display:flex; gap:16px; align-items:center; padding:14px; border-radius:12px; background:var(--soft); margin-bottom:10px; }
+  .dh .tcard { display:flex; gap:16px; align-items:center; padding:14px; border-radius:16px; background:var(--card); margin-bottom:10px; }
   .dh .dial { width:72px; height:72px; border-radius:50%; flex:none; display:grid; place-items:center; color:#fff; font-weight:700;
               font-size:1.35em; background:linear-gradient(140deg,#5b6b7f,#3b4656); box-shadow:inset 0 0 0 4px rgba(255,255,255,.18); }
   .dh .dial.cool { background:linear-gradient(140deg,#4fa8ff,#2563eb); }
@@ -41,7 +44,7 @@
   .dh .fault { padding:8px 0; border-top:1px solid var(--line); }
   .dh .fault details { margin-top:4px; }
   .dh .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin:4px 0 10px; }
-  .dh .tile { border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .dh .tile { background:var(--card); border-radius:16px; padding:10px 12px; }
   .dh .tile-v { font-size:1.25em; font-weight:600; margin:2px 0; }
   .dh .kv { display:grid; grid-template-columns: 9.5em auto 1fr; gap:10px; align-items:baseline; padding:5px 0; border-top:1px solid var(--line); }
   .dh .kv span:last-child { justify-self:end; text-align:right; }
@@ -49,14 +52,15 @@
   .dh .sys + .sys { margin-top:14px; }
   .dh .tip { font-size:.86em; margin-top:8px; padding:8px 10px; border-radius:8px; background:rgba(217,119,6,.08); }
   /* toggles */
-  .dh .group-title { font-size:.75em; text-transform:uppercase; letter-spacing:.06em; font-weight:700; opacity:.65; margin:12px 0 4px; }
-  .dh .toggle-row { display:flex; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); }
-  .dh .toggle-row:first-of-type { border-top:0; }
+  .dh .group-title { font-size:.93em; font-weight:600; color:var(--mute); margin:18px 4px 6px; }
+  .dh .rows { background:var(--card); border-radius:16px; padding:2px 14px; }
+  .dh .toggle-row { display:flex; align-items:center; gap:14px; padding:10px 0; border-top:1px solid var(--line); }
+  .dh .rows .toggle-row:first-child { border-top:0; }
   .dh .switch { position:relative; width:42px; height:24px; flex:none; }
   .dh .switch input { opacity:0; width:0; height:0; }
-  .dh .switch span { position:absolute; inset:0; border-radius:99px; background:rgba(128,128,128,.35); transition:.15s; cursor:pointer; }
-  .dh .switch span::before { content:''; position:absolute; width:18px; height:18px; left:3px; top:3px; border-radius:50%; background:#fff; transition:.15s; box-shadow:0 1px 2px rgba(0,0,0,.25); }
-  .dh .switch input:checked + span { background:var(--ok); }
+  .dh .switch span { position:absolute; inset:0; border-radius:99px; background:rgba(128,128,128,.35); transition:background-color 150ms ease; cursor:pointer; }
+  .dh .switch span::before { content:''; position:absolute; width:18px; height:18px; left:3px; top:3px; border-radius:50%; background:#fff; transition:transform 150ms cubic-bezier(.23,1,.32,1); box-shadow:0 1px 2px rgba(0,0,0,.25); }
+  .dh .switch input:checked + span { background:#34c759; }
   .dh .switch input:checked + span::before { transform:translateX(18px); }
   .dh .switch input:disabled + span { opacity:.45; cursor:not-allowed; }
   .dh details summary { cursor:pointer; font-weight:650; }
@@ -65,39 +69,183 @@
   .dh .footer { font-size:.78em; opacity:.6; text-align:center; margin:14px 0 4px; }
   .dh .manual-row { display:flex; gap:8px; margin-bottom:6px; }
   /* history */
-  .dh { --in:#ff453a; --out:#32ade6; --track:rgba(128,128,128,.13); --card:#fff; --fan:#aeaeb2; --fanText:#1c1c1e;
-        --clean:#30d158; --cleanBg:rgba(52,199,89,.2); --cleanText:#1d7a3a; }
-  .dh.dark { --card:#1c1c1e; --fan:#636366; --fanText:#fff; --cleanBg:rgba(48,209,88,.22); --cleanText:#6ee08c; --track:rgba(255,255,255,.09); --line:rgba(255,255,255,.14); }
-  .dh .seg { display:inline-flex; background:var(--track); border-radius:9px; padding:2px; margin-bottom:12px; }
-  .dh .seg button { border:0; background:none; color:inherit; font-size:.86em; font-weight:600; padding:4px 14px; border-radius:7px; cursor:pointer; opacity:.7; }
+  /* Apple system colours; the *T variants are the darker steps for text. */
+  .dh { --group:#f2f2f7; --card:#fff; --ink:#1d1d1f; --mute:#6e6e73; --track:rgba(120,120,128,.14); --band:rgba(0,136,255,.1); --bandKey:rgba(0,136,255,.28); --line:rgba(60,60,67,.16);
+        --cool:#08f; --coolT:#0066cc; --heat:#ff8d28; --heatT:#b85400; --dry:#00c3a5; --dryT:#00806c; --fan:#aeaeb2; --oneclean:#6155f5; --away:#ac7f5e;
+        --clean:#34c759; --cleanT:#1f7f38; --cleanBg:rgba(52,199,89,.3); --mod:#f5a800; --bad2:#e0352f; --worst:#8f1d24; --rangeT:#5a4fe0; --ok:#1f7f38; }
+  .dh.dark { --group:#1c1c1e; --card:#2c2c2e; --ink:#f5f5f7; --mute:#a1a1a6; --track:rgba(120,120,128,.3); --band:rgba(10,132,255,.18); --bandKey:rgba(10,132,255,.45); --line:rgba(84,84,88,.6);
+        --cool:#0a84ff; --coolT:#5eb0ff; --heat:#e8791a; --heatT:#ffa04d; --dry:#00a893; --dryT:#3dd9c2; --fan:#8e8e93; --oneclean:#8f85ff; --away:#c79a77;
+        --clean:#30d158; --cleanT:#4ade74; --cleanBg:rgba(48,209,88,.34); --mod:#e0a100; --bad2:#ff6961; --worst:#c0444c; --rangeT:#a69eff; --ok:#4ade74; }
+  /* Press feedback on small buttons, a tint on full-width rows. */
+  .dh .seg button, .dh .hdate button, .dh .pills button { transition:transform 140ms cubic-bezier(.23,1,.32,1); }
+  .dh .seg button:active, .dh .hdate button:active:not(:disabled), .dh .pills button:active { transform:scale(.97); }
+  .dh .ev:active, .dh button.pt-row:active { background:var(--track); }
+  @media (prefers-reduced-motion:reduce) { .dh *, .dh *::before { transition:none !important; animation:none !important; } .dh .seg button:active, .dh .hdate button:active, .dh .pills button:active { transform:none !important; } }
+  .dh button:focus-visible { outline:2px solid var(--cool); outline-offset:2px; }
+  .dh .seg { display:inline-flex; background:var(--track); border-radius:9px; padding:2px; }
+  .dh .seg button { border:0; background:none; color:inherit; font-size:.9em; font-weight:600; padding:5px 14px; border-radius:7px; cursor:pointer; opacity:.7; }
   .dh .seg button.on { background:var(--card); opacity:1; box-shadow:0 1px 3px rgba(0,0,0,.15); }
-  .dh .hnav { display:flex; align-items:center; gap:14px; margin:-4px 0 10px; }
-  .dh .hnav-day { display:inline-flex; align-items:center; gap:8px; }
-  .dh .hnav-day .link { font-size:1.2em; text-decoration:none; padding:0 4px; }
-  .dh .headline { font-size:1.08em; font-weight:550; line-height:1.45; margin:0 0 12px; }
-  .dh .hcards { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px; }
-  .dh .hcard { display:flex; gap:10px; align-items:center; padding:10px 12px; border-radius:14px; background:var(--soft); border:1px solid var(--line); min-width:0; }
-  .dh .hcard.col { flex-direction:column; align-items:stretch; gap:3px; justify-content:center; }
-  .dh .hlab { font-weight:650; font-size:.92em; }
-  .dh .hbig { font-size:1.12em; font-weight:650; }
-  .dh .hbar { display:flex; height:6px; border-radius:3px; overflow:hidden; background:var(--track); margin:3px 0 1px; }
+  .dh .hbar-top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:6px; }
+  .dh .hdate { display:flex; align-items:center; gap:6px; font-size:1.05em; }
+  .dh .hdate button { border:0; background:none; color:inherit; width:30px; height:30px; border-radius:8px; font-size:1.4em; line-height:1; cursor:pointer; }
+  @media (hover:hover) and (pointer:fine) { .dh .hdate button:hover:not(:disabled) { background:var(--track); } }
+  .dh .hdate button:disabled { opacity:.25; cursor:default; }
+  .dh .key { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
+  .dh .facts { display:grid; grid-template-columns:repeat(4,1fr); gap:0; padding:4px 0; }
+  .dh .hpanel { background:var(--card); border-radius:16px; margin:12px 0 10px; }
+  .dh .hpanel > * + * { border-top:1px solid var(--line); }
+  .dh .fact { padding:10px 16px; min-width:0; }
+  .dh .fact-n { display:flex; align-items:center; gap:5px; font-size:13px; font-weight:600; white-space:nowrap; }
+  .dh .fact-v { letter-spacing:-.015em; font-family:ui-rounded,-apple-system,"SF Pro Rounded",system-ui,sans-serif; font-size:24px; font-weight:650; line-height:1.25; margin-top:4px; white-space:nowrap; }
+  .dh .fact-v small { font-size:14px; font-weight:600; color:var(--mute); margin:0 5px 0 2px; }
+  .dh .fact-s b { color:var(--ink); font-weight:600; }
+  .dh .pt-n small { display:block; font-size:11px; font-weight:400; color:var(--mute); }
+  .dh .fact-s { font-size:12px; color:var(--mute); }
+  .dh .now { margin-bottom:0; }
+  .dh .now .facts { grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); }
+  .dh .now .fact-v.long { font-size:18px; line-height:35px; }
+  .dh .now .fact-n { color:var(--mute); }
+  .dh .now .fact-v { font-size:28px; }
+  .dh .now-head { margin:0; }
+  .dh .now-head:not(:first-child) { margin-top:18px; }
+  .dh .hc { padding:12px 16px 10px; }
+  .dh .hc-h { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; margin-bottom:8px; }
+  .dh .hc-h h4 { font-size:17px; font-weight:650; margin:0; }
+  .dh .hmeter { height:5px; border-radius:3px; background:var(--track); overflow:hidden; margin:3px 0 5px; }
+  .dh .hmeter span { display:block; height:100%; border-radius:3px; }
+  @media (max-width:640px) { .dh .facts { grid-template-columns:repeat(2,1fr); } }
   .dh .tl-wrap { position:relative; overflow-x:auto; }
   .dh svg.tl { display:block; cursor:crosshair; }
-  .dh .tl-tip { display:none; position:absolute; top:24px; pointer-events:none; background:var(--card); color:inherit; border:1px solid var(--line);
-                border-radius:10px; padding:7px 10px; font-size:12px; line-height:1.6; box-shadow:0 6px 20px rgba(0,0,0,.16); white-space:nowrap; z-index:2; }
-  .dh .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
-  .dh .evs { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
-  .dh .ev { display:grid; grid-template-columns:5.2em 10px 1fr auto; gap:10px; align-items:center; width:100%; text-align:left; border:0; background:none;
-            color:inherit; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:.95em; }
-  .dh .ev:hover { background:var(--track); }
-  .dh .ev.on { background:rgba(10,132,255,.13); }
-  .dh .ev-t { font-variant-numeric:tabular-nums; opacity:.6; font-size:.92em; }
-  .dh .ev-d { width:10px; height:10px; border-radius:50%; }
-  .dh .ev-r { font-size:.9em; }
-  .dh svg.drows { display:block; }
-  .dh .drow { cursor:pointer; }
-  .dh .drow-bg { fill:transparent; }
-  .dh .drow:hover .drow-bg { fill:var(--track); }
+  .dh svg.tl .g { stroke:currentColor; stroke-width:1; opacity:.08; }
+  .dh svg.tl .ax { font-size:11px; font-weight:400; fill:var(--mute); }
+  .dh svg.tl .ph { font-size:13.5px; font-weight:650; fill:var(--ink); }
+  .dh svg.tl .lb { font-size:12px; fill:var(--ink); }
+  .dh svg.tl .num { font-variant-numeric:tabular-nums; font-weight:600; }
+  .dh svg.tl .val { font-size:14px; font-weight:650; fill:var(--ink); }
+  .dh .legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:var(--mute); }
+  .dh .tl-tip { display:none; position:absolute; top:24px; pointer-events:none; background:var(--card); color:var(--ink); border:1px solid var(--line);
+                border-radius:10px; padding:9px 12px; font-size:12px; box-shadow:0 6px 20px rgba(0,0,0,.16); white-space:nowrap; z-index:2; }
+  .dh .tip-t { font-weight:650; font-size:13px; margin-bottom:4px; }
+  .dh .tip-g { display:grid; grid-template-columns:auto auto; gap:3px 16px; }
+  .dh .tip-g span { color:var(--mute); }
+  .dh .tip-g b { font-weight:600; text-align:right; }
+  .dh .pills { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+  .dh .pills button { border:1px solid var(--line); background:none; color:inherit; border-radius:99px; padding:3px 12px; font-size:.86em; cursor:pointer; }
+  .dh .pills button.on { background:var(--ink); color:var(--card); border-color:var(--ink); }
+  .dh .ev { display:grid; grid-template-columns:5.2em 10px 1fr auto; gap:12px; align-items:center; width:100%; text-align:left; border:0; border-top:1px solid var(--line);
+            background:none; color:inherit; padding:8px 6px; cursor:pointer; }
+  .dh .pills + .ev, .dh .hc-h + .ev { border-top:0; }
+  .dh .ev-day { font-size:.86em; font-weight:600; color:var(--mute); padding:12px 6px 5px; border-top:1px solid var(--line); }
+  .dh .ev-day + .ev { border-top:0; }
+  .dh .ev.on { background:var(--track); }
+  @media (hover:hover) and (pointer:fine) { .dh .ev:hover { background:var(--track); } }
+  .dh .ev-t, .dh .ev-r { font-variant-numeric:tabular-nums; font-size:.93em; }
+  .dh .ev-t { color:var(--mute); }
+  .dh .ev-d { width:10px; height:10px; border-radius:3px; }
+  .dh .ev-x b { font-weight:600; }
+  .dh .ev-s { color:var(--mute); margin-left:8px; font-size:.93em; }
+  .dh summary.ev-more { font-size:.9em; padding:9px 6px; border-top:1px solid var(--line); }
+  .dh .hnote { margin-top:14px; }
+  /* local page: everything important in one window */
+  .dh.view { padding:10px 16px; }
+  .dh.view .section { padding:10px 12px; margin-bottom:10px; border-radius:18px; }
+  .dh.view .hbar-top { margin:0; }
+  .dh.view .hbar-top h3 { margin:0 4px 0 2px; }
+  .dh.view .hbar-top .seg { margin-right:auto; }
+  .dh.view .hpanel { margin:8px 0 0; }
+  .dh.view .hc { padding:7px 14px 5px; }
+  .dh.view .hc-h { margin-bottom:4px; }
+  .dh.view .fact { padding:8px 14px; }
+  .dh.view .fact-v { margin-top:0; }
+  .dh.view .now { margin:0; }
+  .dh.view .nowrow + .nowrow { margin-top:8px; }
+  .dh.view .now-head { margin-bottom:8px; }
+  .dh.view #dh-sysbox > summary { display:flex; align-items:center; gap:12px; list-style:none; font-weight:400; }
+  .dh.view #dh-sysbox > summary::-webkit-details-marker { display:none; }
+  .dh.view #dh-sysbox > summary { padding:0 2px; }
+  .dh.view #dh-sysbox > summary::after { content:''; width:7px; height:7px; margin:0 5px 0 auto; border:solid var(--mute); border-width:0 2px 2px 0; transform:rotate(-45deg); }
+  .dh.view #dh-sysbox[open] > summary::after { transform:rotate(45deg); }
+  .dh.view #dh-sysbox[open] > summary { margin-bottom:10px; }
+  .dh.view #dh-sysbox h3 { margin:0; }
+  .dh.view #dh-sysbox .warn { color:var(--warn); font-weight:600; }
+  /* the top row stands on the same columns as the figures and the list below it */
+  .dh.wide #dh-now { padding:10px 12px; }
+  .dh.wide .nowrow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) calc(var(--side) / 2) calc(var(--side) / 2); background:var(--card); border-radius:16px; }
+  .dh.wide .nowrow .conn { grid-column:1 / -1; grid-row:1; margin:8px 8px 0; }
+  .dh.wide .now, .dh.wide .now .facts { display:contents; }
+  .dh.wide .now-head { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; margin:0; padding:8px 14px; }
+  .dh.wide .now-head .grow { flex:none; }
+  .dh.wide .now .fact, .dh.wide .side > .facts .fact + .fact { border-left:1px solid var(--line); }
+  .dh.wide .side > .hc { position:sticky; top:0; align-self:start; } /* stays beside the list when that is opened */
+  .dh.wide .hpanel.side { display:grid; grid-template-columns:minmax(0,1fr) var(--side); grid-template-rows:auto 1fr; }
+  .dh.wide .side > .facts { padding:0; }
+  .dh.wide .side > [data-evs] { grid-column:2; grid-row:1 / 3; border-top:0; border-left:1px solid var(--line); }
+  .dh.wide .side .pills { flex-wrap:nowrap; }
+  .dh.wide .side .pills button { padding:3px 10px; font-size:12px; white-space:nowrap; }
+  .dh.wide .side .ev { padding:5px 6px; gap:10px; grid-template-columns:62px 10px 1fr auto; }
+  .dh.wide .side .ev-s { display:block; margin:0; font-size:12px; line-height:1.2; }
+  .dh.wide .side .ev-day { padding:8px 6px 4px; }
+  /* local page type: title 17, value 22, text 13, note 12, axis 11. Weights: 650 titles and values, 600 names, 400 the rest. */
+  .dh.view { --side:372px; font-size:13px; line-height:1.35; font-variant-numeric:tabular-nums; }
+  .dh.view h3, .dh.view .hc-h h4 { font-size:17px; line-height:22px; font-weight:650; letter-spacing:-.01em; }
+  .dh.view .fact-n { font-size:13px; line-height:17px; }
+  .dh.view .fact-v, .dh.view .now .fact-v, .dh.view .now .fact-v.long { font:650 22px/27px -apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,"Segoe UI",sans-serif; letter-spacing:-.015em; }
+  @media (max-width:1300px) { .dh.view .now .fact-v.long { font-size:17px; } }
+  .dh.view .fact-v small { font-size:13px; line-height:1; letter-spacing:0; }
+  .dh.view .fact-s, .dh.view .small, .dh.view .legend, .dh.view .ev-s, .dh.view .ev-day, .dh.view .pt-h, .dh.view .group-title { font-size:12px; line-height:16px; }
+  .dh.view .seg button, .dh.view .link, .dh.view .pt-row, .dh.view .pt-n, .dh.view .ev-x, .dh.view .ev-t, .dh.view .ev-r, .dh.view summary.ev-more, .dh.view .kv { font-size:13px; }
+  .dh.view .link.small { font-size:13px; }
+  .dh.view .hdate { font-size:13px; }
+  .dh.view .hdate b, .dh.view .kv b, .dh.view .fault b, .dh.view summary.ev-more { font-weight:600; }
+  .dh.view .hdate button { font-size:20px; }
+  .dh.view .pills button { font-size:12px; line-height:16px; }
+  .dh.view .tile-v { font-size:17px; line-height:22px; }
+  .dh.view svg.tl .lb, .dh.view svg.tl .val { font-size:13px; }
+  .dh.view svg.tl .val, .dh.view svg.tl .num { font-weight:600; }
+  .dh.view .footer { font-size:12px; line-height:17px; opacity:1; color:var(--mute); }
+  /* one left edge for the titles, one for the figures; times and lengths sit on the line of the event's name */
+  .dh.view .hbar-top h3 { margin:0 8px 0 2px; }
+  .dh.wide .side .ev { align-items:start; line-height:17px; }
+  .dh.view .evs .ev { padding-left:0; padding-right:0; }
+  .dh.view .ev-t { white-space:nowrap; }
+  .dh.view .ev.on { box-shadow:-6px 0 var(--track), 6px 0 var(--track); }
+  @media (hover:hover) and (pointer:fine) { .dh.view .ev:hover { box-shadow:-6px 0 var(--track), 6px 0 var(--track); } }
+  .dh.view .evs .ev-day, .dh.view .evs summary.ev-more { padding-left:0; padding-right:0; }
+  .dh.wide .side .ev-d { margin-top:4px; }
+  .dh.wide .side .ev-s { line-height:16px; }
+  .dh.wide .side .ev-r { color:var(--ink); white-space:nowrap; }
+  .dh.view .pt-n small { font-size:12px; }
+  @media (min-width:1600px) and (min-height:800px) {
+    .dh.wide { --side:416px; font-size:14px; }
+    .dh.wide h3, .dh.wide .hc-h h4 { font-size:18px; line-height:24px; }
+    .dh.wide .fact-v, .dh.wide .now .fact-v, .dh.wide .now .fact-v.long { font-size:26px; line-height:32px; }
+    .dh.wide .fact-n, .dh.wide .fact-v small, .dh.wide .seg button, .dh.wide .link, .dh.wide .link.small, .dh.wide .hdate, .dh.wide .pt-row, .dh.wide .pt-n, .dh.wide .ev-x, .dh.wide .ev-t, .dh.wide .ev-r, .dh.wide summary.ev-more, .dh.wide .kv { font-size:14px; }
+    .dh.wide .fact-s, .dh.wide .small, .dh.wide .legend, .dh.wide .side .ev-s, .dh.wide .ev-day, .dh.wide .pt-h, .dh.wide .pt-n small, .dh.wide .footer { font-size:13px; line-height:17px; }
+    .dh.wide svg.tl .lb, .dh.wide svg.tl .val { font-size:14px; }
+    .dh.wide svg.tl .ax { font-size:12px; }
+    .dh.wide .side .ev { line-height:18px; grid-template-columns:67px 10px 1fr auto; }
+  }
+  @media (max-height:700px) {
+    .dh.wide #dh-now { padding:6px 10px; }
+    .dh.wide .nowrow .fact, .dh.wide .now-head { padding-top:4px; padding-bottom:4px; }
+    .dh.wide { padding:6px 12px; }
+    .dh.wide .section { padding:7px 10px; margin-bottom:7px; }
+    .dh.wide .hpanel { margin-top:6px; }
+    .dh.wide .side > .facts .fact { padding:5px 14px; }
+    .dh.wide .side .hc { padding-top:5px; padding-bottom:3px; }
+    .dh.wide .side .hc-h { margin-bottom:2px; }
+  }
+  .dh .pt { overflow-x:auto; }
+  .dh .pt-row { display:grid; grid-template-columns:minmax(104px,1.1fr) 1.5fr 1.4fr 1.4fr 1.2fr; gap:20px; align-items:center; width:100%; min-width:600px; text-align:left; border:0; border-top:1px solid var(--line);
+                background:none; color:inherit; padding:8px 6px; cursor:pointer; }
+  .dh .pt-h { cursor:default; border-top:0; font-size:.86em; color:var(--mute); }
+  @media (hover:hover) and (pointer:fine) { .dh button.pt-row:hover { background:var(--track); } }
+  .dh .pt-row b { font-weight:600; white-space:nowrap; }
+  .dh .pt-c { display:flex; align-items:center; gap:8px; }
+  .dh .pt-bar { flex:1; height:8px; border-radius:4px; background:var(--track); overflow:hidden; }
+  .dh .pt-bar i { display:block; height:100%; border-radius:4px; }
+  .dh .pt-go { color:var(--mute); font-size:1.25em; line-height:1; }
+  .dh .pt-n { min-width:4.4em; text-align:right; font-size:.9em; font-variant-numeric:tabular-nums; }
 </style>
 
 <script>
@@ -110,6 +258,11 @@
       ['fan', 'Circulate Air', 'Fan for Daikin’s circulate air: On = always on, Off = automatic. Hold it in Apple Home for low, medium or high speed (needs the Daikin cloud). A circulate schedule set in the Daikin app shows as On.', true, false],
       ['emergencyHeatSwitch', 'Emergency heat', 'A switch for emergency heat (backup heat strips only, heat pump off). On selects Emergency Heat; off returns to the mode you had before. Shown only on heat pumps with backup heat.', true, false],
       ['separateTiles', 'Separate tiles', 'Off: Circulate Air, One Clean and Emergency Heat sit inside the thermostat, and its small tile counts them (“2 On • 2 Off”). In Apple Home you can split them any time: thermostat settings → Show as Separate Tiles. On: each is its own accessory from the start, the thermostat tile shows the temperature. You can turn this on before or after adding the bridge to Apple Home; switching it later makes them new accessories, so their favorites and automations need setting again. Tip: Apple Home puts new accessories in the bridge’s room, so put the bridge (any Daikin accessory → Settings → Bridge) in the thermostat’s room first.', false, false],
+    ] },
+    { group: 'Away and schedule', items: [
+      ['awaySwitch', 'Away switch', 'Turns Daikin’s Away on or off from Apple Home, for example when everyone leaves. The thermostat then uses the Away temperatures set in the Daikin app.', false, true],
+      ['scheduleSwitch', 'Schedule switch', 'Turns Daikin’s schedule on or off. Set the schedule up in the Daikin app first. It shows Off while a hold or Away is active; turn it on to go back to the schedule.', false, true],
+      ['resumeAfterAway', 'Return to the schedule after Away', 'When you turn the Away switch off, the thermostat goes back to its schedule. Leave this off if you don’t use a schedule.', false, true],
     ] },
     { group: 'Alerts and automations', items: [
       ['problemAlert', 'System problem alert', 'A “System Problem” sensor that turns on while Daikin reports a fault, and for an hour when a new entry appears in its fault list. Turn on its notifications in the Home app to get a message on your phone.', true, true],
@@ -133,6 +286,8 @@
   const norm = (s) => String(s ?? '').trim().toLowerCase();
   const serverName = (s) => (s === 'skyport' ? 'new Skyport server (read-only for now)' : 'Daikin server');
 
+  /** On the local page: information only. No settings, no accounts, nothing that saves. */
+  const VIEW = !!window.DAIKIN_VIEW;
   let cfg;
   const st = { local: null, cloud: null, scanning: false, signingIn: false, editAccount: false, signInError: '' };
 
@@ -141,12 +296,22 @@
     cfg.platform = PLATFORM;
     cfg.name = cfg.name || 'Daikin ONE Hybrid';
     cfg.features = cfg.features || {};
+    if (VIEW) {
+      render(); loadStatus(); loadHistory(rollView());
+      setInterval(loadStatus, 15000);
+      let turn = 0; // every 3 minutes, as often as readings are saved; the last hour every minute
+      setInterval(() => { if ((++turn % 3 === 0 || st.hv?.hour) && !document.querySelector('.tl-wrap:hover') && !document.hidden) loadHistory(undefined, true); }, 60000);
+      addEventListener('resize', () => { clearTimeout(st.rs); st.rs = setTimeout(render, 150); });
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+      return;
+    }
     st.editAccount = !cfg.email && !cfg.localOnly;
     render();
     scan();
     if (cfg.email && cfg.password) cloudStatus();
     loadStatus();
     setInterval(loadStatus, 30000);
+    if (cfg.localPage?.enabled) checkPage();
     loadHistory(tabView(1));
   }
 
@@ -167,8 +332,10 @@
   }
 
   async function loadStatus() {
-    st.status = await homebridge.request('/status').catch(() => []);
-    render();
+    const was = JSON.stringify([st.status, st.offline]);
+    if (VIEW) await homebridge.request('/status').then((s) => { st.status = s; st.offline = false; }, () => { st.offline = true; });
+    else st.status = await homebridge.request('/status').catch(() => []);
+    if (!VIEW || was !== JSON.stringify([st.status, st.offline])) (VIEW && st.history ? renderNow : render)();
   }
 
   const days = (n) => n === undefined ? '' : n >= 60 ? `${Math.round(n / 30.4)} months` : `${n} days`;
@@ -183,12 +350,13 @@
 
   /** One line at the top: how the plugin is reaching the thermostat right now. */
   function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; }
-  function connLineHtml() {
-    const list = st.status || [];
+  function connLineHtml(only) {
+    const list = only || st.status || [];
     if (!list.length) return '';
     return list.map((d) => {
       const name = list.length > 1 ? `${esc(d.name)}: ` : '';
       if (d.local && d.cloud) return `<div class="conn ok">${name}Connected via <b>Local</b> · Daikin cloud OK</div>`;
+      if (d.local && !cfg.email) return `<div class="conn ok">${name}Connected via <b>Local</b></div>`;
       if (d.local) return `<div class="conn warn">${name}Connected via <b>Local</b> · Daikin cloud lost${d.cloudDownSince ? ` ${ago(d.cloudDownSince)}` : ''}. Outdoor shows "No Response" in Apple Home.
         <div class="small" style="margin-top:6px"><b>Still working:</b> mode, temperatures, Circulate Air on/off, Emergency Heat, indoor temperature and humidity.<br>
         <b>Paused until it's back:</b> One Clean (Auto waits), fan speed, humidity target, filter and air quality updates, Outdoor, History. Pressing these flips back.</div></div>`;
@@ -210,14 +378,14 @@
         ${row('Thermostat', [d.model, d.firmware ? `software ${d.firmware}` : ''].filter(Boolean).join(', '))}
         ${row('Outdoor unit', e.outdoorModel)}
         ${row('Indoor unit', e.indoorModel)}
-        ${row('Local', d.local ? `Connected${d.host ? ` (${d.host})` : ''}` : d.host ? `Lost${d.localDownSince ? ` ${ago(d.localDownSince)}` : ''}` : 'Not set up')}
+        ${row('Local', d.local ? `Connected${d.host ? ` (${d.host})` : ''}` : d.host || d.hasLocal ? `Lost${d.localDownSince ? ` ${ago(d.localDownSince)}` : ''}` : 'Not set up')}
         ${row('Cloud', d.cloud ? 'Connected' : cfg.email ? `Lost${d.cloudDownSince ? ` ${ago(d.cloudDownSince)}` : ''}` : 'Not signed in')}
         ${row('Minimum Auto gap', d.gapF ? `${d.gapF}°F` : '')}
-        <div class="muted small" style="margin-top:6px">Reset the filter reminder with the Reset Filter switch (if turned on), in the Daikin app, on the thermostat, or in an app like Eve. Updated ${new Date(d.updatedAt).toLocaleString()}.</div></div>`;
+        <div class="muted small" style="margin-top:6px">${VIEW ? '' : 'Reset the filter reminder with the Reset Filter switch (if turned on), in the Daikin app, on the thermostat, or in an app like Eve. '}Updated ${new Date(d.updatedAt).toLocaleString()}.</div></div>`;
     }).join('');
   }
 
-  const STATES = { 1: ['Cooling', '#0a84ff'], 2: ['Dehumidifying', '#64d2ff'], 3: ['Heating', '#ff9f0a'], 4: ['Fan only', '#8e8e93'], 5: ['Idle', ''], 6: ['Waiting to cool', ''], 7: ['Waiting to heat', ''], 8: ['Backup heat', '#ff453a'] };
+  const STATES = { 1: ['Cooling', 'var(--coolT)'], 2: ['Dehumidifying', 'var(--dryT)'], 3: ['Heating', 'var(--heatT)'], 4: ['Fan only', '#8e8e93'], 5: ['Idle', ''], 6: ['Waiting to cool', ''], 7: ['Waiting to heat', ''], 8: ['Backup heat', 'var(--bad2)'] };
   const tile = (label, value, sub, color) => `<div class="tile"><div class="muted small">${label}</div><div class="tile-v" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div><div class="muted small">${sub ? esc(sub) : '&nbsp;'}</div></div>`;
   /** Live values Daikin reports, only those with a verified meaning. Nothing estimated. */
   function activityHtml(d) {
@@ -374,12 +542,12 @@
 
   function featuresHtml() {
     const hasCloud = !!cfg.email;
-    return FEATURES.map((g) => `<div class="group-title">${g.group}</div>` + g.items.map(([key, title, desc, def, needsCloud]) => {
+    return FEATURES.map((g) => `<div class="group-title">${g.group}</div><div class="rows">` + g.items.map(([key, title, desc, def, needsCloud]) => {
       const on = cfg.features[key] ?? def;
       const disabled = needsCloud && !hasCloud;
       return `<div class="toggle-row"><div class="grow"><b>${title}</b><div class="muted small">${desc}${disabled ? ' <i>Needs a Daikin account.</i>' : ''}</div></div>
         <label class="switch"><input type="checkbox" data-feature="${key}" ${on && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span></span></label></div>`;
-    }).join('')).join('');
+    }).join('') + '</div>').join('');
   }
 
   /** One Clean Auto rules. Saved straight away; the running plugin applies them without a restart. */
@@ -400,279 +568,297 @@
     </div></details>`;
   }
 
-  /** History recorded by the plugin on this Homebridge server (about every 3 minutes, kept 90 days).
+  /** History recorded by the plugin on this Homebridge server (about every 3 minutes, kept as long as chosen under Advanced).
    *  Everything shown is counted from those readings; nothing is estimated. */
-  const RANGES = [[1, 'Day'], [7, 'Week'], [30, 'Month'], [90, '3 months']];
+  const HOURMS = 36e5, HOUR = 1 / 24; // tabs are numbered in days
+  const RANGES = [[HOUR, '1 hour'], [1, '24 hours'], [7, 'Week'], [30, 'Month'], [90, '3 months']];
   const DAYMS = 864e5;
+  const keepDays = () => ([90, 180, 365].includes(+cfg.historyDays) ? +cfg.historyDays : 90);
+  const ranges = () => [...RANGES, ...(keepDays() === 180 ? [[180, '6 months']] : keepDays() === 365 ? [[365, 'Year']] : [])];
+  const monthStart = (t) => { const d = new Date(dayStart(t)); d.setDate(1); return d.getTime(); };
+  const addMonths = (t, n) => { const d = new Date(t); d.setMonth(d.getMonth() + n); return d.getTime(); };
   const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
   const weekStart = (t) => { const d = new Date(dayStart(t)); d.setDate(d.getDate() - d.getDay()); return d.getTime(); };
   function tabView(days) {
     const now = Date.now();
-    if (days === 1) return { kind: 'day', tab: 1, days: 1, title: 'Last 24 hours' };
+    if (days === HOUR) return hourView();
+    if (days === 1) return rollView();
     if (days === 90) return { kind: 'weeks', tab: 90, from: weekStart(addDays(now, -84)), to: now, title: 'Last 3 months' };
-    return { kind: 'days', tab: days, from: addDays(dayStart(now), 1 - days), to: now, title: `Last ${days} days` };
+    if (days > 90) return { kind: 'months', tab: days, from: addDays(dayStart(now), 1 - days), to: now, title: days > 180 ? 'Last year' : 'Last 6 months' };
+    return { ...daysView(addDays(dayStart(now), 1 - days), addDays(dayStart(now), 1)), tab: days };
   }
-  async function loadHistory(view) {
-    st.hv = view ?? st.hv ?? tabView(1);
+  /** Without a view: the open one again, up to now. */
+  async function loadHistory(view, quiet) {
+    const o = view ?? st.hv ?? tabView(1);
+    st.hv = view ? o : o.roll ? (o.hour ? hourView() : rollView()) : o.upto ? { ...o, to: Math.min(Date.now(), o.upto) } : o.step === undefined ? tabView(o.tab) : o;
     const v = st.hv;
-    st.history = await homebridge.request('/history', v.days ? { days: v.days } : { from: v.from, to: v.to }).catch(() => []);
+    const get = (p) => homebridge.request('/history', p).catch(() => (quiet ? null : []));
+    // The last hour and the last 24 hours are compared with the same time before, a day with the day before; today only up to the same time.
+    // For an hour, a day more on both sides is read as well, so that what began earlier or ended later keeps its real start and length in the list.
+    const span = v.to - v.from;
+    const [cur, prev, wide] = await Promise.all([get(v.days ? { days: v.days } : { from: v.from, to: v.to }),
+      v.kind === 'day' ? get(v.roll || v.hour ? { from: v.from - span, to: v.from - 1 } : { from: addDays(v.from, -1), to: v.isNow ? addDays(v.to, -1) : v.from - 1 }) : [],
+      v.hour ? get({ from: v.from - DAYMS, to: v.isNow ? v.to : v.to + DAYMS }) : []]);
+    if (st.hv !== v) return; // another period was opened meanwhile
+    if (!cur) return; // a quiet refresh that failed keeps what is shown
+    st.history = cur; st.before = prev || []; st.wide = wide || [];
     render();
   }
   const F = (c) => c * 9 / 5 + 32;
   const fT = (c) => c === undefined || c === null ? '–' : `${Math.round(F(c))}°`;
   const rangeTxt = (p) => !p ? '–' : Math.round(F(p[0])) === Math.round(F(p[1])) ? fT(p[0]) : `${Math.round(F(p[0]))}–${fT(p[1])}`;
-  const dur = (min) => { min = Math.round(min); if (min < 60) return `${min} min`; const h = Math.floor(min / 60), m = min % 60; return m ? `${h} h ${m} min` : `${h} h`; };
-  const durS = (min) => { min = Math.round(min); if (min < 60) return `${min}m`; const h = Math.floor(min / 60), m = min % 60; return m ? `${h}h ${m}m` : `${h}h`; };
+  const dur = (min) => { min = Math.round(min); if (min >= 6000) return `${Math.round(min / 60).toLocaleString()} h`; if (min < 60) return `${min} min`; const h = Math.floor(min / 60), m = min % 60; return m ? `${h} h ${m} min` : `${h} h`; };
+  const durS = (min) => { min = Math.round(min); if (min >= 6000) return `${Math.round(min / 60).toLocaleString()}h`; if (min < 60) return `${min}m`; const h = Math.floor(min / 60), m = min % 60; return m ? `${h}h ${m}m` : `${h}h`; };
   const hm = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  /** Running codes drawn on the System lane: [name, short label, fill, text colour]. Idle is left blank. */
-  const SYS = { 1: ['Cooling', 'Cool', '#0a84ff', '#fff'], 2: ['Dehumidifying', 'Dry', '#5ac8fa', '#00344d'], 3: ['Heating', 'Heat', '#ff9f0a', '#fff'],
-    4: ['Fan only', 'Fan', 'var(--fan)', 'var(--fanText)'], 8: ['Backup heat', 'Backup', '#ff453a', '#fff'] };
+  /** One colour, one meaning, everywhere on this page. */
+  const SYS = { 1: ['Cooling', 'var(--cool)', 'cooling'], 3: ['Heating', 'var(--heat)', 'heating'], 8: ['Backup heat', 'var(--bad2)', 'backup heat ran'], 2: ['Dehumidifying', 'var(--dry)', 'dehumidifying'], 4: ['Fan only', 'var(--fan)', 'the fan ran'] };
   const LEVEL = ['Clean', 'Moderate', 'High', 'Very high'];
-  const AIRC = ['var(--clean)', '#ff9f0a', '#ff453a', '#a50e0e'];
-  const WHICH = { p: 'particles', v: 'chemicals', pv: 'particles and chemicals' };
+  const AIRC = ['var(--clean)', 'var(--mod)', 'var(--bad2)', 'var(--worst)'];
+  const AIRWHY = { p: 'particles, such as dust or smoke', v: 'chemicals, such as cleaning products or cooking', pv: 'particles and chemicals' };
   const MODES = { 0: 'Off', 1: 'Heat', 2: 'Cool', 3: 'Auto', 4: 'Emergency heat' };
   const setTxt = (md, hs, cs) => `${MODES[md] ?? md}${md === 3 ? ` ${Math.round(F(hs))}–${fT(cs)}` : md === 1 || md === 4 ? ` ${fT(hs)}` : md === 2 ? ` ${fT(cs)}` : ''}`;
 
   /** Hour totals added up over [a, b). */
   function agg(hours, a = -Infinity, b = Infinity) {
-    const g = { min: 0, run: {}, inR: 0, rk: 0, clean: 0, aqk: 0, it: null, ot: null };
+    const g = { min: 0, run: {}, inR: 0, rk: 0, clean: 0, aqk: 0, it: null, ot: null, avg: {}, starts: { cool: 0, heat: 0 } }, sums = {};
     for (const x of hours) {
       if (x.h < a || x.h >= b) continue;
       g.min += x.min; g.inR += x.inR; g.rk += x.rk; g.clean += x.clean; g.aqk += x.aqk;
       for (const [k, v] of Object.entries(x.run)) g.run[k] = (g.run[k] || 0) + v;
       for (const k of ['it', 'ot']) if (x[k]) g[k] = g[k] ? [Math.min(g[k][0], x[k][0]), Math.max(g[k][1], x[k][1])] : [...x[k]];
+      for (const k of ['cool', 'heat']) g.starts[k] += x.st?.[k] || 0;
+      for (const [k, [sum, m]] of Object.entries(x.av || {})) { const q = sums[k] = sums[k] || [0, 0]; q[0] += sum; q[1] += m; }
     }
+    for (const [k, [sum, m]] of Object.entries(sums)) if (m) g.avg[k] = sum / m; // by time, not by reading
     g.heat = (g.run[3] || 0) + (g.run[8] || 0); g.cool = g.run[1] || 0; g.dry = g.run[2] || 0; g.fan = g.run[4] || 0;
     return g;
   }
+  /** Rounded down, so 100% only ever means all of it. */
+  const share = (part, whole) => whole >= 1 ? (part >= whole - 0.05 ? 100 : Math.min(99, Math.floor(100 * part / whole))) : null;
 
-  function headline(g) {
-    const out = [];
-    if (g.it) out.push(`Inside ${Math.round(F(g.it[0])) === Math.round(F(g.it[1])) ? `stayed at ${fT(g.it[0])}` : `stayed between ${fT(g.it[0])} and ${fT(g.it[1])}`}${g.ot ? `, while outside ranged ${rangeTxt(g.ot)}` : ''}.`);
-    const sys = [];
-    if (g.heat >= 1) sys.push(`heated about ${dur(g.heat)}`);
-    if (g.cool >= 1) sys.push(`cooled about ${dur(g.cool)}`);
-    if (g.dry >= 1) sys.push(`dehumidified about ${dur(g.dry)}`);
-    const none = g.heat < 1 && g.cool < 1 ? 'no heating or cooling' : g.heat < 1 ? 'no heating' : g.cool < 1 ? 'no cooling' : '';
-    out.push(sys.length ? `${cap(sys.join(', '))}${none ? `, ${none}` : ''}.` : 'No heating or cooling.');
-    if (g.aqk >= 1) { const p = Math.round(100 * g.clean / g.aqk); out.push(p === 100 ? 'The air was clean the whole time.' : `The air was clean ${p}% of the time.`); }
-    return out.join(' ');
-  }
-
-  const ring = (pct, color) => {
-    const r = 23, c = 2 * Math.PI * r, p = pct === null ? 0 : pct / 100;
-    return `<svg width="58" height="58" viewBox="0 0 58 58" style="flex:none"><circle cx="29" cy="29" r="${r}" fill="none" stroke="var(--track)" stroke-width="6"/>
-      ${p ? `<circle cx="29" cy="29" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 29 29)"/>` : ''}
-      <text x="29" y="33.5" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">${pct === null ? '–' : `${pct}%`}</text></svg>`;
-  };
-
-  function cardsHtml(g, sto) {
-    const rp = g.rk >= 1 ? Math.round(100 * g.inR / g.rk) : null;
-    const firstSet = sto.set[0]?.[0];
-    const rangeSub = g.rk < 1 ? 'Set points weren’t recorded yet for this period'
-      : g.rk < g.min * 0.9 && firstSet ? `Since ${dayStart(firstSet) === dayStart(Date.now()) ? hm(firstSet) : new Date(firstSet).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
-      : 'Of the time';
-    const ap = g.aqk >= 1 ? Math.round(100 * g.clean / g.aqk) : null;
-    const airSub = ap === null ? 'No air readings' : ap === 100 ? 'Particles and chemicals' : `Not clean for about ${dur(g.aqk - g.clean)}`;
-    const total = Math.max(1, g.min);
-    const bar = [[g.cool, SYS[1][2]], [g.heat, SYS[3][2]], [g.dry, SYS[2][2]], [g.fan, SYS[4][2]]]
-      .filter(([m]) => m >= 1).map(([m, c]) => `<span style="width:${(100 * m / total).toFixed(2)}%;background:${c}"></span>`).join('');
-    const sysTxt = [g.heat >= 1 ? `<b style="color:${SYS[3][2]}">Heat</b> ${durS(g.heat)}` : '', g.cool >= 1 ? `<b style="color:${SYS[1][2]}">Cool</b> ${durS(g.cool)}` : '',
-      g.dry >= 1 ? `<b style="color:#32ade6">Dry</b> ${durS(g.dry)}` : ''].filter(Boolean).join(' &nbsp; ') || 'None';
-    return `<div class="hcards">
-      <div class="hcard" title="Inside temperature within 1° of your set range (Auto), or not more than 1° below your heat or above your cool set point. Off doesn't count.">${ring(rp, '#0a84ff')}<div><div class="hlab">In your range</div><div class="muted small">${rangeSub}</div></div></div>
-      <div class="hcard">${ring(ap, '#30d158')}<div><div class="hlab">Clean air</div><div class="muted small">${airSub}</div></div></div>
-      <div class="hcard col"><div class="hlab">Heating &amp; cooling</div><div class="hbig">${sysTxt}</div>
-        <div class="hbar">${bar}</div><div class="muted small">${g.fan >= 1 ? `Fan only ${durS(g.fan)} · ` : ''}rest idle</div></div>
-      <div class="hcard col"><div class="hlab">Temperature</div>
-        <div class="hbig"><span style="color:var(--in)">${rangeTxt(g.it)}</span> <span class="muted small">inside</span></div>
-        <div class="hbig"><span style="color:var(--out)">${rangeTxt(g.ot)}</span> <span class="muted small">outside</span></div></div>
+  /** The answers first: one tile per question, in the same colour as its chart below. */
+  /** Enough was recorded to compare: an hour, or most of it when only one hour is shown. */
+  const enough = (g) => g.min >= (st.hv?.hour ? 50 : 60);
+  /** Fair only when both periods were recorded for about the same time (within 10%). */
+  const comparable = (g, p) => !!p && enough(p) && enough(g) && Math.min(g.min, p.min) >= 0.9 * Math.max(g.min, p.min);
+  function factsHtml(g, sto, p) {
+    const hour = !!st.hv?.hour, roll = !!st.hv?.roll, BEFORE = hour ? 'the hour before' : roll ? 'the 24 hours before' : 'the day before';
+    const vs = comparable(g, p), line = (t) => vs && t ? `<br>${t}` : '';
+    const time = (a, b) => { const d = Math.round(a - b); return Math.abs(d) < (hour ? 4 : 5) ? `Same as ${BEFORE}` : `${dur(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${BEFORE}`; };
+    const air = () => { const a = share(g.clean, g.aqk), b = share(p.clean, p.aqk); return a === null || b === null ? '' : a === b ? `Same as ${BEFORE}` : `It was ${b}% ${BEFORE}`; };
+    const warm = () => { const a = g.avg.it, b = p.avg.it; if (a === undefined || b === undefined) return ''; const d = Math.round(F(a)) - Math.round(F(b)); return d ? `${Math.abs(d)}° ${d > 0 ? 'warmer' : 'cooler'} than ${BEFORE}` : `Same as ${BEFORE}`; };
+    const rp = share(g.inR, g.rk), ap = share(g.clean, g.aqk), first = sto.set[0]?.[0];
+    const h0 = sto.hours?.[0]?.h, h1 = sto.hours?.[sto.hours.length - 1]?.h, oneDay = (st.hv ?? tabView(1)).kind === 'day' && h0 !== undefined && dayStart(h0) === dayStart(h1);
+    const when = (t) => hour || oneDay || dayStart(t) === dayStart(Date.now()) ? hm(t) : roll ? `yesterday ${hm(t)}` : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const ICON = { temp: 'M8 1.6a2 2 0 0 0-2 2v5.1a3.4 3.4 0 1 0 4 0V3.6a2 2 0 0 0-2-2Z', range: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm3 4.9-3.7 4-2.3-2.2',
+      cool: 'M8 1.5v13M2.4 4.7l11.2 6.6M13.6 4.7 2.4 11.3M6.3 2.6 8 4.2l1.7-1.6M6.3 13.4 8 11.8l1.7 1.6', heat: 'M8 1.6c.5 2.7 4 4.2 4 7.6a4 4 0 0 1-8 0c0-1.6.8-2.6 1.6-3.4.2 1.2.8 1.7 1.3 1.8C6.600 5.500 6.900 3.200 8 1.600Z',
+      air: 'M1.8 6h7.400a1.900 1.900 0 1 0-1.900-1.900M1.800 9h10.300a1.900 1.900 0 1 1-1.900 1.900M1.800 12h4.800' };
+    const big = (s) => String(s).replace(/ ?(min|h|%)(?= |$)/g, '<small>$1</small>');
+    const tileH = (icon, color, name, value, note, p) => `<div class="fact"><div class="fact-n" style="color:${color}"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="${ICON[icon]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${name}</div>
+      <div class="fact-v">${big(value)}</div>${p === undefined ? '' : `<div class="hmeter"><span style="width:${p ?? 0}%;background:${color}"></span></div>`}<div class="fact-s">${note}</div></div>`;
+    const of = (m, n) => m >= 1 && g.min ? `${n ? `${n === 1 ? '1 start' : `${n} starts`}, ` : ''}${Math.max(1, Math.round(100 * m / g.min))}% of the time` : 'Didn’t run';
+    return `<div class="facts">
+      ${tileH('temp', 'var(--ink)', 'Inside', rangeTxt(g.it), (g.avg.it === undefined ? '' : `<b>Average ${fT(g.avg.it)}</b>${isWide() ? ', ' : '<br>'}`) + (rp === null ? 'Set range not recorded yet' : `${rp}% in range${g.rk < g.min * 0.9 && first && !(first - sto.hours?.[0]?.h < 2 * 3600e3) ? ` since ${when(first)}` : ''}`) + line(vs && warm()))}
+      ${tileH('cool', 'var(--coolT)', 'Cooling', g.cool >= 1 ? dur(g.cool) : '0 min', of(g.cool, g.starts.cool) + line(vs && time(g.cool, p.cool)))}
+      ${tileH('heat', 'var(--heatT)', 'Heating', g.heat >= 1 ? dur(g.heat) : '0 min', of(g.heat, g.starts.heat) + line(vs && time(g.heat, p.heat)))}
+      ${tileH('air', 'var(--cleanT)', 'Clean air', ap === null ? '–' : `${ap}%`, (ap === null ? 'No air readings' : ap === 100 ? 'The whole time' : `Not clean ${dur(g.aqk - g.clean)}`) + line(vs && air()))}
     </div>`;
   }
 
   /** What happened, in plain words, from the recorded stretches. Runs of the same kind less than 15 minutes apart are one entry. */
   function eventsOf(sto, runs, from, to) {
     const ev = [], inside = (a, b) => b > from && a < to;
-    const KIND = { 3: 'Heating', 8: 'Backup heat', 1: 'Cooling', 2: 'Dehumidifying' };
     const groups = [];
     for (const [a, b, code, ot] of sto.run) {
-      const k = KIND[code]; if (!k || !inside(a, b)) continue;
-      let g; for (let i = groups.length - 1; i >= 0; i--) if (groups[i].k === k) { g = groups[i]; break; }
-      if (g && a - g.b < 15 * 60000) { g.b = b; g.min += (b - a) / 60000; g.n++; } else groups.push({ k, code, a, b, min: (b - a) / 60000, n: 1, ot });
+      if (!SYS[code] || code === 4) continue;
+      let g; for (let i = groups.length - 1; i >= 0; i--) if (groups[i].code === code) { g = groups[i]; break; }
+      if (g && a - g.b < 15 * 60000) { g.b = b; g.min += (b - a) / 60000; g.n++; } else groups.push({ code, a, b, min: (b - a) / 60000, n: 1, ot });
     }
-    for (const g of groups) ev.push({ a: g.a, b: g.b, color: SYS[g.code][2], text: `${g.k} ${dur(g.min)}${g.n > 1 ? ` in ${g.n} runs` : ''}`, detail: g.ot !== null ? `outside ${fT(g.ot)}` : '' });
-    for (const r of runs) {
-      const by = r.by === 'auto' ? ' by Auto' : r.by === 'manual' ? ' by hand' : '';
-      ev.push({ a: r.start, b: r.end + 3 * 60000, color: r.by === 'auto' ? '#30d158' : '#0a84ff', text: `One Clean${by}, ${dur((r.end - r.start) / 60000 + 3)}`, detail: '' });
-    }
+    for (const g of groups) if (inside(g.a, g.b)) ev.push({ cat: 'sys', a: g.a, b: g.b, color: SYS[g.code][1], text: SYS[g.code][0], detail: [g.n > 1 ? `${g.n} runs` : '', g.ot !== null ? `${fT(g.ot)} outside` : ''].filter(Boolean).join(', '), len: dur(g.min) });
+    for (const r of runs) if (inside(r.start, r.end + 3 * 60000)) ev.push({ cat: 'air', a: r.start, b: r.end + 3 * 60000, color: 'var(--oneclean)', text: 'One Clean', detail: r.by === 'auto' ? 'started by Auto' : r.by === 'manual' ? 'started by hand' : '', len: dur((r.end - r.start) / 60000 + 3) });
     const air = [];
     for (const [a, b, lvl, which] of sto.air) {
-      if (!inside(a, b)) continue;
       const l = air[air.length - 1];
       if (l && a - l.b < 15 * 60000) { l.b = b; l.lvl = Math.max(l.lvl, lvl); l.min += (b - a) / 60000; l.which = [...new Set(l.which + which)].sort().join(''); }
       else air.push({ a, b, lvl, which, min: (b - a) / 60000 });
     }
-    for (const x of air) ev.push({ a: x.a, b: x.b, color: AIRC[x.lvl], text: `Air ${LEVEL[x.lvl].toLowerCase()} for ${dur(x.min)}`, detail: WHICH[x.which] || '' });
-    sto.set.forEach(([t, md, hs, cs], i) => { if (i && t >= from && t < to) ev.push({ a: t, b: t + 3 * 60000, color: 'var(--muted)', text: `Set to ${setTxt(md, hs, cs)}`, detail: `was ${setTxt(...sto.set[i - 1].slice(1))}` }); });
-    return ev.sort((x, y) => x.a - y.a);
-  }
-
-  function eventsHtml(ev) {
-    if (!ev.length) return '<div class="muted small" style="margin-top:8px">Nothing to report: no heating, cooling, One Clean, air alerts or setting changes.</div>';
-    const row = (e, i) => `<button class="ev" data-ev="${i}"><span class="ev-t">${hm(e.a)}</span><span class="ev-d" style="background:${e.color}"></span>
-      <span class="ev-x">${esc(e.text)}</span><span class="muted ev-r">${esc(e.detail)}</span></button>`;
-    const first = ev.slice(0, 6).map(row).join(''), rest = ev.slice(6).map((e, i) => row(e, i + 6)).join('');
-    return `<div class="evs"><div class="hlab" style="margin-bottom:2px">What happened</div>${first}
-      ${rest ? `<details><summary class="muted small" style="font-weight:600;margin:4px 0">Show ${ev.length - 6} more</summary>${rest}</details>` : ''}</div>`;
-  }
-
-  const chartW = () => Math.max(560, Math.min(900, (document.getElementById('app')?.clientWidth || 640) - 34));
-
-  /** Day view: inside and outside temperatures each on their own scale, then the System, One Clean and Air lanes. */
-  function dayChart(h, from, to) {
-    const rows = h.rows, sto = h.story, runs = h.summary.oneCleanRuns, W = chartW();
-    const L = 66, R = 46, PW = W - L - R, x = (t) => L + Math.min(1, Math.max(0, (t - from) / (to - from))) * PW;
-    const end = (i) => { const n = rows[i + 1]; return n && n.t - rows[i].t <= 20 * 60000 ? n.t : rows[i].t + 3 * 60000; };
-    const setOf = (r) => r.md === 3 ? [r.hs, r.cs] : r.md === 1 || r.md === 4 ? [r.hs, r.hs] : r.md === 2 ? [r.cs, r.cs] : null;
-    const scale = (vals, top, h, minSpan) => {
-      let lo = Math.floor(Math.min(...vals)), hi = Math.ceil(Math.max(...vals));
-      while (hi - lo < minSpan) { lo--; hi++; }
-      return { lo, hi, y: (v) => top + (1 - (F(v) - lo) / (hi - lo)) * h };
-    };
-    const inVals = rows.flatMap((r) => [r.it, ...(setOf(r) ?? [])]).filter((v) => typeof v === 'number').map(F);
-    const outVals = rows.map((r) => r.ot).filter((v) => typeof v === 'number').map(F);
-    const IT = 22, IH = 104, OT = IT + IH + 30, OH = 52;
-    const si = scale(inVals.length ? inVals : [70, 75], IT, IH, 6), so = scale(outVals.length ? outVals : [50, 60], OT, OH, 6);
-    const segs = (get, y) => {
-      const out = []; let cur = [], prev;
-      for (const r of rows) {
-        const v = get(r);
-        if (typeof v !== 'number' || (prev !== undefined && r.t - prev > 20 * 60000)) { if (cur.length) out.push(cur); cur = []; }
-        if (typeof v === 'number') { cur.push([x(r.t), y(v)]); prev = r.t; } else prev = undefined;
-      }
-      if (cur.length) out.push(cur);
-      return out;
-    };
-    const d = (s) => s.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
-    const area = (s, base, id) => s.map((p) => `<path d="${d(p)}L${p[p.length - 1][0].toFixed(1)},${base}L${p[0][0].toFixed(1)},${base}Z" fill="url(#${id})"/>`).join('');
-    const inS = segs((r) => r.it, si.y), outS = segs((r) => r.ot, so.y);
-    const uid = `g${Math.random().toString(36).slice(2, 7)}`;
-    const grid = (sc, top, h) => {
-      const step = sc.hi - sc.lo > 16 ? 5 : sc.hi - sc.lo > 8 ? 2 : 1, ticks = [];
-      for (let v = Math.ceil(sc.lo / step) * step; v <= sc.hi; v += step) ticks.push(v);
-      const show = ticks.length > 4 ? ticks.filter((_, i) => i % Math.ceil(ticks.length / 4) === 0) : ticks;
-      return show.map((v) => { const yy = top + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * h;
-        return `<line x1="${L}" x2="${L + PW}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="currentColor" opacity=".07"/><text x="${L - 8}" y="${(yy + 3.5).toFixed(1)}" font-size="10.5" text-anchor="end" fill="currentColor" opacity=".5">${v}°</text>`; }).join('');
-    };
-    const band = rows.map((r, i) => { const sp = setOf(r); if (!sp || typeof sp[0] !== 'number' || typeof sp[1] !== 'number') return '';
-      const top = si.y(Math.max(...sp)), bot = si.y(Math.min(...sp)), hh = Math.max(2, bot - top);
-      return `<rect x="${x(r.t).toFixed(1)}" y="${(hh === 2 ? top - 1 : top).toFixed(1)}" width="${Math.max(0.8, x(end(i)) - x(r.t)).toFixed(1)}" height="${hh.toFixed(1)}" fill="#0a84ff" opacity=".14"/>`; }).join('');
-    const lastOf = (s) => s.length ? s[s.length - 1][s[s.length - 1].length - 1] : null;
-    const lastVal = (get) => { for (let i = rows.length - 1; i >= 0; i--) { const v = get(rows[i]); if (typeof v === 'number') return v; } };
-    const endDot = (s, v, color) => { const p = lastOf(s); return p ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${color}" stroke="var(--card)" stroke-width="1.5"/>
-      <text x="${(p[0] + 8).toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" font-size="12" font-weight="700" fill="${color}">${fT(v)}</text>` : ''; };
-    const title = (yy, t, sub) => `<text x="${L}" y="${yy}" font-size="11.5" font-weight="650" fill="currentColor">${t}<tspan font-weight="400" opacity=".5">${sub}</tspan></text>`;
-    // Lanes
-    let ly = OT + OH + 16;
-    const laneLab = (yy, h, t) => `<text x="${L - 8}" y="${yy + h / 2 + 4}" font-size="10.5" text-anchor="end" fill="currentColor" opacity=".6">${t}</text>`;
-    const block = (a, b, yy, h, fill, label, tc) => { const x0 = x(a), w = Math.max(1, x(b) - x0);
-      return `<rect x="${x0.toFixed(1)}" y="${yy}" width="${w.toFixed(1)}" height="${h}" fill="${fill}"/>${label && w >= label.length * 6.5 + 10 ? `<text x="${(x0 + w / 2).toFixed(1)}" y="${yy + h / 2 + 3.8}" font-size="10.5" font-weight="600" text-anchor="middle" fill="${tc}">${label}</text>` : ''}`; };
-    const lane = (yy, h, body, label) => `<clipPath id="${uid}c${yy}"><rect x="${L}" y="${yy}" width="${PW}" height="${h}" rx="5"/></clipPath>
-      ${laneLab(yy, h, label)}<rect x="${L}" y="${yy}" width="${PW}" height="${h}" rx="5" fill="var(--track)"/><g clip-path="url(#${uid}c${yy})">${body}</g>`;
-    const vis = (a, b) => b > from && a < to;
-    const sysBody = sto.run.filter(([a, b, c]) => SYS[c] && vis(a, b)).map(([a, b, c]) => block(a, b, ly, 22, SYS[c][2], SYS[c][1], SYS[c][3])).join('');
-    let lanes = lane(ly, 22, sysBody, 'System'); ly += 30;
-    if (runs.length) {
-      lanes += lane(ly, 16, runs.map((r) => block(r.start, r.end + 3 * 60000, ly, 16, r.by === 'auto' ? '#30d158' : '#0a84ff', r.by === 'auto' ? 'Auto' : r.by === 'manual' ? 'By hand' : 'On', '#fff')).join(''), 'One Clean');
-      ly += 24;
+    for (const x of air) if (inside(x.a, x.b)) ev.push({ cat: 'air', a: x.a, b: x.b, color: AIRC[x.lvl], text: `Air ${LEVEL[x.lvl].toLowerCase()}`, detail: AIRWHY[x.which] || '', len: dur(x.min) });
+    for (const [a, b, kind, text] of sto.flags || []) {
+      if (!inside(a, b)) continue;
+      const m = dur((b - a) / 60000);
+      if (kind === 'fault') ev.push({ cat: 'set', a, b, color: 'var(--bad2)', text: 'Fault reported', detail: text, len: m });
+      if (kind === 'away') ev.push({ cat: 'set', a, b, color: 'var(--away)', text: 'Away', detail: '', len: m });
+      if (kind === 'local') ev.push({ cat: 'set', a, b, color: 'var(--fan)', text: 'Local connection dropped', detail: 'the Daikin cloud took over', len: m });
     }
-    // Air: green where a reading said clean, coloured where it didn't.
-    const known = []; rows.forEach((r, i) => { if (r.pl === undefined && r.vl === undefined) return; const l = known[known.length - 1];
-      if (l && r.t - l[1] <= 0) l[1] = end(i); else known.push([r.t, end(i)]); });
-    const airBody = known.map(([a, b]) => block(a, b, ly, 22, 'var(--cleanBg)', 'Clean', 'var(--cleanText)')).join('')
-      + sto.air.filter(([a, b]) => vis(a, b)).map(([a, b, l]) => block(a, b, ly, 22, AIRC[l], LEVEL[l], '#fff')).join('');
-    lanes += lane(ly, 22, airBody, 'Air'); ly += 22;
-    const span = to - from;
-    // Whole-hour labels, about five of them.
-    const stepH = [1, 2, 3, 4, 6, 12].find((n) => span / (n * 36e5) <= 6) || 24, tk = [];
-    for (let t = new Date(from).setMinutes(0, 0, 0) + 36e5; t <= to; t += 36e5) if (new Date(t).getHours() % stepH === 0) tk.push(t);
-    const ticks = tk.map((t) => `<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${ly + 2}" y2="${ly + 5}" stroke="currentColor" opacity=".3"/>
-      <text x="${x(t).toFixed(1)}" y="${ly + 17}" font-size="10.5" text-anchor="middle" fill="currentColor" opacity=".5">${new Date(t).toLocaleTimeString([], { hour: 'numeric' })}</text>`).join('');
-    const H = ly + 22, id = (st.tl = st.tl || []).push({ rows, sto, from, to, L, PW, W }) - 1;
-    return `<div class="tl-wrap"><svg class="tl" data-tl="${id}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-      <defs><linearGradient id="${uid}i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--in)" stop-opacity=".22"/><stop offset="1" stop-color="var(--in)" stop-opacity="0"/></linearGradient>
-        <linearGradient id="${uid}o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--out)" stop-opacity=".2"/><stop offset="1" stop-color="var(--out)" stop-opacity="0"/></linearGradient></defs>
-      ${title(12, 'Inside', band ? '   · blue band = your set range' : '')}${grid(si, IT, IH)}${band}${area(inS, IT + IH, `${uid}i`)}
-      ${inS.map((s) => `<path d="${d(s)}" fill="none" stroke="var(--in)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}${endDot(inS, lastVal((r) => r.it), 'var(--in)')}
-      ${title(OT - 10, 'Outside', '   · Daikin weather for your area, updated about hourly')}${grid(so, OT, OH)}${area(outS, OT + OH, `${uid}o`)}
-      ${outS.map((s) => `<path d="${d(s)}" fill="none" stroke="var(--out)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}${endDot(outS, lastVal((r) => r.ot), 'var(--out)')}
-      ${lanes}${ticks}
-      <rect class="tl-hl" x="0" y="${IT - 4}" width="0" height="${ly - IT + 4}" rx="4" fill="#0a84ff" opacity="0" pointer-events="none"/>
-      <line class="tl-cursor" x1="0" x2="0" y1="${IT}" y2="${ly}" stroke="currentColor" stroke-width="1" opacity="0" pointer-events="none"/></svg>
-      <div class="tl-tip"></div></div>`;
+    const P3 = 3 * 60000;
+    (sto.hum || []).forEach(([t, h], i) => { if (i && t >= from && t < to) ev.push({ cat: 'set', a: t, b: t + P3, color: 'var(--ink)', text: `Humidity target ${h}%`, detail: `was ${sto.hum[i - 1][1]}%` }); });
+    sto.set.forEach(([t, md, hs, cs], i) => { if (i && t >= from && t < to) ev.push({ cat: 'set', a: t, b: t + P3, color: 'var(--ink)', text: `Set to ${setTxt(md, hs, cs)}`, detail: `was ${setTxt(...sto.set[i - 1].slice(1))}` }); });
+    return ev.sort((x, y) => y.a - x.a); // newest first
   }
 
-  /** Week and month: one row per day, newest first. 3 months: one row per week. Click a row to open it. */
-  function rowsChart(h, v) {
-    const sto = h.story, W = chartW(), weeks = v.kind === 'weeks';
-    const first = sto.hours.length ? sto.hours[0].h : null;
-    if (first === null) return '';
-    const starts = [];
-    for (let t = weeks ? weekStart(v.to - 1) : dayStart(v.to - 1); t >= v.from && addDays(t, weeks ? 7 : 1) > first; t = addDays(t, weeks ? -7 : -1)) starts.push(t);
-    const LBL = 74, TXT = 190, LW = W - LBL - TXT - 12, RH = weeks || starts.length > 10 ? 20 : 30, LH = RH - 10;
-    const top = 18;
-    const head = (weeks ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => [(i + 0.5) / 7, l]) : [[0, '12 AM'], [0.25, '6 AM'], [0.5, '12 PM'], [0.75, '6 PM'], [1, '12 AM']])
-      .map(([f, l]) => `<text x="${(LBL + f * LW).toFixed(1)}" y="11" font-size="10" text-anchor="${weeks || (f > 0 && f < 1) ? 'middle' : f ? 'end' : 'start'}" fill="currentColor" opacity=".5">${l}</text>`).join('');
-    const body = starts.map((a, i) => {
-      const b = addDays(a, weeks ? 7 : 1), y = top + i * RH, g = agg(sto.hours, a, b), xs = (t) => LBL + Math.min(1, Math.max(0, (t - a) / (b - a))) * LW;
-      const blocks = sto.run.filter(([s, e, c]) => SYS[c] && e > a && s < b).map(([s, e, c]) => `<rect x="${xs(s).toFixed(1)}" y="${y}" width="${Math.max(0.8, xs(e) - xs(s)).toFixed(1)}" height="${LH}" fill="${SYS[c][2]}"/>`).join('');
-      const air = sto.air.filter(([s, e]) => e > a && s < b).map(([s, e, l]) => `<rect x="${xs(s).toFixed(1)}" y="${y + LH + 2}" width="${Math.max(1.2, xs(e) - xs(s)).toFixed(1)}" height="3" fill="${AIRC[l]}"/>`).join('');
-      const seps = weeks ? [1, 2, 3, 4, 5, 6].map((k) => `<line x1="${(LBL + k * LW / 7).toFixed(1)}" x2="${(LBL + k * LW / 7).toFixed(1)}" y1="${y}" y2="${y + LH}" stroke="var(--card)" stroke-width="1.5"/>`).join('') : '';
-      const dd = new Date(a), lab = weeks ? dd.toLocaleDateString([], { month: 'short', day: 'numeric' }) : `${dd.toLocaleDateString([], { weekday: 'short' })} ${dd.getDate()}`;
-      const sum = g.min < 1 ? 'No readings' : [rangeTxt(g.it), g.heat >= 1 ? `Heat ${durS(g.heat)}` : '', g.cool >= 1 ? `Cool ${durS(g.cool)}` : '', g.heat < 1 && g.cool < 1 ? 'No heat or cool' : ''].filter(Boolean).join(' · ');
-      return `<g class="drow" data-open="${a}" data-kind="${weeks ? 'week' : 'day'}"><rect class="drow-bg" x="0" y="${y - 4}" width="${W}" height="${RH}" rx="6"/>
-        <text x="4" y="${y + LH / 2 + 4}" font-size="11.5" font-weight="600" fill="currentColor">${lab}</text>
-        <clipPath id="dr${a}"><rect x="${LBL}" y="${y}" width="${LW}" height="${LH}" rx="4"/></clipPath>
-        <rect x="${LBL}" y="${y}" width="${LW}" height="${LH}" rx="4" fill="var(--track)"/><g clip-path="url(#dr${a})">${blocks}${seps}</g>
-        <rect x="${LBL}" y="${y + LH + 2}" width="${LW}" height="3" rx="1.5" fill="${g.aqk >= 1 ? 'var(--cleanBg)' : 'transparent'}"/>${air}
-        <text x="${LBL + LW + 12}" y="${y + LH / 2 + 4}" font-size="11.5" fill="currentColor" opacity=".8">${esc(sum)}</text></g>`;
-    }).join('');
-    return `<svg class="drows" width="${W}" height="${top + starts.length * RH}" viewBox="0 0 ${W} ${top + starts.length * RH}">${head}${body}</svg>
-      <div class="muted small" style="margin-top:2px">Top bar: what the system was doing. Thin line: air (green clean). Click a ${weeks ? 'week' : 'day'} to open it.</div>`;
+  const EVCATS = [['all', 'Everything'], ['sys', 'Heating and cooling'], ['air', 'Air'], ['set', VIEW ? 'Settings' : 'Settings and alerts']];
+  function eventsHtml(ev) {
+    const cat = st.evCat || 'all', shown = ev.map((e, i) => [e, i]).filter(([e]) => cat === 'all' || e.cat === cat);
+    // The last 24 hours cross midnight: a line says where yesterday begins.
+    let day = st.hv?.hour ? dayStart(st.hv.to - 1) : st.hv?.roll ? dayStart(Date.now()) : null;
+    const split = (e) => { const d = dayStart(e.a); if (day === null || d === day) return ''; day = d; return `<div class="ev-day">${d === addDays(dayStart(Date.now()), -1) ? 'Yesterday' : new Date(d).toLocaleDateString([], { weekday: 'long' })}</div>`; };
+    const row = ([e, i]) => `${split(e)}<button class="ev" data-ev="${i}"><span class="ev-t">${hm(e.a)}</span><span class="ev-d" style="background:${e.color}"></span>
+      <span class="ev-x"><b>${esc(e.text)}</b>${e.detail ? `<span class="ev-s">${esc(e.detail)}</span>` : ''}</span><span class="ev-r">${esc(e.len || '')}</span></button>`;
+    // Beside the charts, as many as fit their height; otherwise six.
+    let first = 6;
+    if (isWide()) {
+      let room = (st.fitEv || 520) - 118, d0 = day; first = 0;
+      for (const [e] of shown) { const d = dayStart(e.a); room -= (e.detail ? (isBig() ? 47 : 45) : 33) + (d0 !== null && d !== d0 ? 32 : 0); d0 = d0 === null ? null : d; if (room < 0) break; first++; }
+      first = Math.max(3, first);
+    }
+    const list = !shown.length ? `<div class="muted small" style="padding:8px 0">${cat === 'all' ? 'Nothing to report.' : 'Nothing of this kind.'}</div>`
+      : shown.slice(0, first).map(row).join('') + (shown.length > first ? `<details${st.evOpen ? ' open' : ''}><summary class="ev-more">Show ${shown.length - first} earlier</summary>${shown.slice(first).map(row).join('')}</details>` : '');
+    return `<div class="hc evs"><div class="hc-h"><h4>What happened</h4><span class="muted small">Newest first</span></div>
+      <div class="pills">${EVCATS.map(([k, l]) => `<button data-evcat="${k}" class="${k === cat ? 'on' : ''}" aria-pressed="${k === cat}">${l}</button>`).join('')}</div>${list}</div>`;
+  }
+
+  /** The local page on a computer screen: charts on the left, what happened on the right. */
+  const isBig = () => isWide() && innerWidth >= 1600 && innerHeight >= 800; // same limits as in the styles
+  const side = () => (isBig() ? 416 : 372), appW = () => document.getElementById('app')?.clientWidth || 640, isWide = () => VIEW && appW() >= 1080;
+  const chartW = () => (VIEW ? Math.max(400, appW() - 92 - (isWide() ? side() + 1 : 0)) : Math.max(400, Math.min(1000, appW() - 66)));
+
+  /** One day, midnight to midnight, or the last 24 hours. Everything in one drawing on one clock; blank means nothing was recorded. */
+  function dayChart(h, from, dayEnd) {
+    const rows = h.rows, sto = h.story, runs = h.summary.oneCleanRuns, W = chartW(), live = dayEnd > Date.now();
+    const L = isBig() ? 166 : VIEW ? 152 : 136, R = 66, PW = W - L - R, x = (t) => L + Math.min(1, Math.max(0, (t - from) / (dayEnd - from))) * PW;
+    const GAP = 20 * 60000, P3 = 3 * 60000, n1 = (v) => v.toFixed(1), num = (v) => typeof v === 'number';
+    const end = (i) => { const n = rows[i + 1]; return Math.min(dayEnd, n && n.t - rows[i].t <= GAP ? n.t : rows[i].t + P3); };
+    const setOf = (r) => r.md === 3 ? [r.hs, r.cs] : r.md === 1 || r.md === 4 ? [r.hs, null] : r.md === 2 ? [null, r.cs] : [null, null];
+    const wide = isWide(), id = (st.tl = st.tl || []).push({ rows, sto, from, to: dayEnd, L, PW, W }) - 1;
+    /** A card with its own drawing: `body` starts at y = 8 and ends at `bottom`; the clock goes underneath. */
+    const card = (title, key, label, body, bottom) => {
+      let ticks = '';
+      if (dayEnd - from <= 2 * HOURMS) { // an hour: a line every 10 minutes
+        const s0 = dayStart(from), TEN = 6e5;
+        for (let at = s0 + Math.ceil((from - s0) / TEN) * TEN; at <= dayEnd; at += TEN) { const X = n1(x(at));
+          ticks += `<line x1="${X}" x2="${X}" y1="6" y2="${bottom}" ${at === dayStart(at) ? 'stroke="var(--mute)" stroke-dasharray="3 4" opacity=".7"' : 'class="g"'}/><text x="${X}" y="${bottom + 17}" class="ax" text-anchor="middle">${esc(hm(at))}</text>`; }
+      } else for (const s0 = dayStart(from), k = { i: 0 }; k.i <= 16; k.i++) { const d = new Date(s0); d.setHours(k.i * 3); const at = d.getTime(), hr = d.getHours(), X = n1(x(at));
+        if (at < from || at > dayEnd) continue;
+        ticks += `<line x1="${X}" x2="${X}" y1="6" y2="${bottom}" ${hr === 0 && at > from && at < dayEnd ? 'stroke="var(--mute)" stroke-dasharray="3 4" opacity=".7"' : 'class="g"'}/><text x="${X}" y="${bottom + 17}" class="ax" text-anchor="middle">${PW < 400 && hr % 6 ? '' : hr === 12 ? 'Noon' : hr % 24 === 0 ? '12 AM' : `${hr % 12} ${hr < 12 ? 'AM' : 'PM'}`}</text>`; }
+      const now = live ? `<line x1="${n1(x(Date.now()))}" x2="${n1(x(Date.now()))}" y1="6" y2="${bottom}" stroke="var(--ink)" opacity=".3"/>` : '';
+      return `<div class="hc"><div class="hc-h">${title}${key}</div><div class="tl-wrap"><svg class="tl" data-tl="${id}" data-full="${full}" width="${W}" height="${bottom + 24}" viewBox="0 0 ${W} ${bottom + 24}" role="img" aria-label="${label}">
+        ${ticks}${body}${now}<rect class="tl-hl" x="0" y="2" width="0" height="${bottom}" rx="5" fill="var(--ink)" opacity="0" pointer-events="none"/>
+        <line class="tl-cursor" x1="0" x2="0" y1="6" y2="${bottom}" stroke="var(--ink)" opacity="0" pointer-events="none"/></svg><div class="tl-tip"></div></div></div>`;
+    };
+    const legend = (items) => `<div class="legend">${items.map(([c, t]) => `<span><i class="key" style="background:${c}"></i>${t}</span>`).join('')}</div>`;
+
+    // 1. Temperature. The inside line takes the colour of what the system was doing at that moment.
+    const scale = (vals, top, hh, min, f = F) => { let lo = Math.floor(Math.min(...vals)) - 1, hi = Math.ceil(Math.max(...vals)) + 1; while (hi - lo < min) { lo--; hi++; } return { lo, hi, top, hh, y: (c) => top + (1 - (f(c) - lo) / (hi - lo)) * hh }; };
+    const grid = (s, count, u = '°') => { const step = [1, 2, 5, 10, 20, 50, 100].find((q) => (s.hi - s.lo) / q <= count) || 100; let o = '';
+      for (let v = Math.ceil(s.lo / step) * step; v <= s.hi; v += step) { const yy = s.top + (1 - (v - s.lo) / (s.hi - s.lo)) * s.hh; o += `<line x1="${L}" x2="${L + PW}" y1="${n1(yy)}" y2="${n1(yy)}" class="g"/><text x="${L - 10}" y="${n1(yy + 4)}" class="ax" text-anchor="end">${v}${u}</text>`; } return o; };
+    const lineOf = (get, yf, col, w) => { let o = '', cur = null; rows.forEach((r, i) => { const n = rows[i + 1], c = col(r);
+      if (!num(get(r))) { if (cur) o += cur.d + '"/>'; cur = null; return; }
+      if (!cur || cur.c !== c) { if (cur) o += cur.d + '"/>'; cur = { c, d: `<path fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" d="M${n1(x(r.t))},${n1(yf(get(r)))}` }; }
+      if (n && num(get(n)) && n.t - r.t <= GAP) cur.d += `L${n1(x(n.t))},${n1(yf(get(n)))}`; else { o += cur.d + '"/>'; cur = null; } }); return o; };
+    const last = (get, yf, col, fmt = fT) => { const r = [...rows].reverse().find((q) => num(get(q))); if (!r) return ''; const cy = yf(get(r));
+      return `<circle cx="${n1(x(r.t))}" cy="${n1(cy)}" r="4.5" fill="${col}" stroke="var(--card)" stroke-width="2"/><text x="${W}" y="${n1(cy + 5)}" class="val" text-anchor="end">${fmt(get(r))}</text>`; };
+    const inV = rows.flatMap((r) => [r.it, ...setOf(r)]).filter(num).map(F), outV = rows.map((r) => r.ot).filter(num).map(F);
+    
+    const huV = rows.flatMap((r) => [r.ih, r.ht]).filter(num), hum = rows.some((r) => num(r.ih)), hoV = rows.map((r) => r.oh).filter(num);
+    // One scale for every height, so on the local page the whole chart fits the window. 1 is the settings window's size.
+    const flagRows = [['away', 'Away', 'var(--away)'], ['fault', 'Fault', 'var(--bad2)'], ['local', 'Local lost', 'var(--mute)']].map(([k, ...o]) => [(sto.flags || []).filter((q) => q[2] === k && q[1] > from && q[0] < dayEnd), ...o]).filter(([f]) => f.length);
+    const nRows = 4 + (sto.run.some((q) => q[2] === 8 && q[1] > from && q[0] < dayEnd) ? 1 : 0) + ['pl', 'vl'].filter((k) => rows.some((r) => num(r[k]))).length + (runs.length || rows.some((r) => num(r.oc)) ? 1 : 0) + flagRows.length;
+    const full = (hum ? 282 : 216) + (hoV.length ? 66 : 0) + nRows * 27 - 9;
+    const k = !VIEW ? 1 : wide ? Math.min(2, Math.max(0.57, ((st.fitH || 440) - 40) / full)) : 0.85, at = (v) => 10 + (v - 10) * k, few = k < 0.85 ? 2 : 3;
+    const si = scale(inV.length ? inV : [70, 75], 10, 124 * k, 6), so = scale(outV.length ? outV : [50, 60], at(156), 50 * k, 6);
+    const sh = hum ? scale(huV, at(228), 44 * k, 10, (v) => v) : null, hy = at(hum ? 292 : 226), sq = hoV.length ? scale(hoV, hy + 2, 44 * k, 10, (v) => v) : null, top0 = hy + (sq ? 66 * k : 0);
+    const pc = (v) => `${Math.round(v)}%`;
+    const avg = agg(sto.hours).avg, avT = (v, y, txt) => v === undefined ? '' : `<text x="0" y="${y}" class="ax">Avg ${txt(v)}</text>`;
+    let t = avT(avg.it, 37, fT) + avT(avg.ot, so.top + 27, fT) + (hum ? avT(avg.ih, sh.top + 27, pc) : '') + (sq ? avT(avg.oh, hy + 29, pc) + grid(sq, few, '%') + `<text x="0" y="${hy + 14}" class="lb">Outside humidity</text>` : '') + grid(si, k < 0.85 ? 4 : 5) + `<text x="0" y="22" class="lb">Inside temp.</text>` + grid(so, few) + `<text x="0" y="${so.top + 12}" class="lb">Outside temp.</text>` + (hum ? grid(sh, few, '%') + `<text x="0" y="${sh.top + 12}" class="lb">Inside humidity</text>` : '');
+    let band = null; const bands = [];
+    rows.forEach((r, i) => { const [a, b] = setOf(r); if (!num(a) && !num(b)) { band = null; return; }
+      if (band && band.a === a && band.b === b && r.t <= band.t1) band.t1 = end(i); else bands.push(band = { a, b, t0: r.t, t1: end(i) }); });
+    t += bands.map((q) => { const y0 = num(q.b) ? si.y(q.b) : 10, y1 = num(q.a) ? si.y(q.a) : 10 + 124 * k; return `<rect x="${n1(x(q.t0))}" y="${n1(y0)}" width="${n1(Math.max(1, x(q.t1) - x(q.t0)))}" height="${n1(Math.max(1, y1 - y0))}" fill="var(--band)"/>`; }).join('');
+    t += lineOf((r) => r.it, si.y, (r) => SYS[r.run] && r.run !== 4 ? SYS[r.run][1] : 'var(--ink)', 2.5) + last((r) => r.it, si.y, 'var(--ink)');
+    t += lineOf((r) => r.ot, so.y, () => 'var(--mute)', 2) + last((r) => r.ot, so.y, 'var(--mute)');
+    if (hum) t += `<g stroke-dasharray="2 5">${lineOf((r) => r.ht, sh.y, () => 'var(--dry)', 2)}</g>` + lineOf((r) => r.ih, sh.y, () => 'var(--mute)', 2) + last((r) => r.ih, sh.y, 'var(--mute)', pc);
+    if (sq) t += lineOf((r) => r.oh, sq.y, () => 'var(--mute)', 2) + last((r) => r.oh, sq.y, 'var(--mute)', pc);
+
+    // Rows: a pale track only where something was recorded, then the coloured stretches.
+    const spans = (has) => { const o = []; rows.forEach((r, i) => { if (!has(r)) return; const l = o[o.length - 1]; if (l && r.t <= l[1]) l[1] = end(i); else o.push([r.t, end(i)]); }); return o; };
+    const levels = (k) => { const o = []; rows.forEach((r, i) => { if (!r[k]) return; const l = o[o.length - 1]; if (l && r.t <= l[1] && l[2] === r[k]) l[1] = end(i); else o.push([r.t, end(i), r[k]]); }); return o; };
+    const len = (l) => l.reduce((s, [a, b]) => s + (Math.min(b, dayEnd) - Math.max(a, from)) / 60000, 0);
+    const vis = ([a, b]) => b > from && a < dayEnd, known = spans((r) => r.run !== undefined), LH = 18 * k, STEP = 27 * k;
+    const lanes = (list, y) => { let o = '';
+      for (const { name, base, parts, total } of list) {
+        const r = ([a, b, c]) => { const w = Math.max(2, x(b) - x(a)); return `<rect x="${n1(x(a))}" y="${n1(y)}" width="${n1(w)}" height="${n1(LH)}" rx="${n1(Math.min(5, w / 2))}" fill="${c}"/>`; };
+        o += `<text x="0" y="${n1(y + LH / 2 + 4.5)}" class="lb">${name}</text>${base.map(r).join('')}${parts.map(r).join('')}<text x="${W}" y="${n1(y + LH / 2 + 4.5)}" class="lb num" text-anchor="end">${total}</text>`; y += STEP;
+      } return [o, y - (STEP - LH) + 6]; };
+    const track = known.map(([a, b]) => [a, b, 'var(--track)']);
+
+    // 2. One row per question under the same clock. Every row stays, also on days it did not run.
+    const runOf = (c) => sto.run.filter((q) => q[2] === c && vis(q));
+    const sysRow = (c) => ({ name: SYS[c][0], base: track, parts: runOf(c).map(([a, b]) => [a, b, SYS[c][1]]), total: durS(len(runOf(c))) });
+    const list = [sysRow(1), sysRow(3), ...(runOf(8).length ? [sysRow(8)] : []), sysRow(2), sysRow(4)];
+    const air = [['pl', 'Particles'], ['vl', 'Chemicals']].map(([k, name]) => { const l = levels(k); return { name, base: spans((r) => num(r[k])).map(([a, b]) => [a, b, 'var(--cleanBg)']), parts: l.map(([a, b, v]) => [a, b, AIRC[Math.min(3, v)]]), total: durS(len(l)) }; }).filter((a) => a.base.length);
+    list.push(...air);
+    const rr = runs.map((r) => [r.start, r.end + P3, 'var(--oneclean)']).filter(vis);
+    if (rr.length || rows.some((r) => num(r.oc))) list.push({ name: 'One Clean', base: track, parts: rr, total: durS(len(rr)) });
+    for (const [f, name, c] of flagRows) list.push({ name, base: track, parts: f.map(([a, b]) => [a, b, c]), total: durS(len(f)) });
+    const [lo, bottom] = lanes(list, top0), kinds = [...new Set(['pl', 'vl'].flatMap(levels).map((l) => Math.min(3, l[2])))].sort();
+    const out = card(legend([...(bands.length ? [['var(--bandKey)', 'Your set range']] : []), ...(rows.some((r) => num(r.ht)) && hum ? [['var(--dry)', 'Humidity target']] : []), ...(air.length ? [['var(--cleanBg)', 'Air clean']] : []), ...kinds.map((l) => [AIRC[l], `Air ${LEVEL[l].toLowerCase()}`])]), '', `Temperature, humidity, heating, cooling and air over the ${st.hv?.hour ? 'hour' : 'day'}`, t + lo, Math.round(bottom));
+    return out;
+  }
+
+  /** Week, month and longer: one line per day, week or month, one column per question. Bars in a column share one scale. */
+  function periodTable(h, v) {
+    const sto = h.story, first = sto.hours[0]?.h; if (first === undefined) return '';
+    const unit = v.kind === 'months' ? 'month' : v.kind === 'weeks' ? 'week' : 'day';
+    const next = (t) => unit === 'month' ? addMonths(t, 1) : addDays(t, unit === 'week' ? 7 : 1);
+    const starts = []; let t0 = unit === 'month' ? monthStart(v.from) : unit === 'week' ? weekStart(v.from) : dayStart(v.from);
+    for (let t = t0; t < v.to; t = next(t)) if (next(t) > first) starts.unshift(t);
+    const data = starts.map((a) => [a, agg(sto.hours, Math.max(a, v.from), next(a))]).filter(([, g]) => g.min >= 1);
+    if (!data.length) return '';
+    const temps = data.flatMap(([, g]) => g.it ? g.it.map(F) : []), lo = Math.floor(Math.min(...temps)) - 1, hi = Math.ceil(Math.max(...temps)) + 1;
+    const mx = Math.max(1, ...data.flatMap(([, g]) => [g.cool, g.heat]));
+    const bar = (m, c) => `<span class="pt-bar"><i style="width:${(100 * m / mx).toFixed(1)}%;background:${c}"></i></span><span class="pt-n">${m >= 1 ? durS(m) : '–'}</span>`;
+    const lab = (a) => { const d = new Date(a); return unit === 'month' ? d.toLocaleDateString([], { month: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+      : unit === 'week' ? `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${new Date(addDays(a, 6)).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
+      : dayStart(Date.now()) === a ? 'Today' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
+    return `<div class="hc"><div class="pt"><div class="pt-row pt-h"><span></span><span>Inside, low to high</span><span><i class="key" style="background:var(--cool)"></i>Cooling</span><span><i class="key" style="background:var(--heat)"></i>Heating</span><span><i class="key" style="background:var(--clean)"></i>Clean air</span></div>
+      ${data.map(([a, g]) => { const ap = share(g.clean, g.aqk), l = g.it ? 100 * (F(g.it[0]) - lo) / (hi - lo) : 0, r = g.it ? 100 * (F(g.it[1]) - lo) / (hi - lo) : 0;
+        return `<button class="pt-row" data-open="${a}" data-kind="${unit}"><b>${lab(a)}</b>
+          <span class="pt-c"><span class="pt-bar"><i style="margin-left:${l.toFixed(1)}%;width:${Math.max(2, r - l).toFixed(1)}%;background:var(--ink)"></i></span><span class="pt-n">${rangeTxt(g.it)}${g.avg.it === undefined ? '' : `<small>avg ${fT(g.avg.it)}</small>`}</span></span>
+          <span class="pt-c">${bar(g.cool, 'var(--cool)')}</span><span class="pt-c">${bar(g.heat, 'var(--heat)')}</span>
+          <span class="pt-c"><span class="pt-bar"><i style="width:${ap ?? 0}%;background:var(--clean)"></i></span><span class="pt-n">${ap === null ? '–' : `${ap}%`}</span><span class="pt-go" aria-hidden="true">›</span></span></button>`; }).join('')}</div>
+      <div class="muted small" style="margin:6px 0 2px">Click a ${unit} to open it.</div></div>`;
   }
 
   function historyHtml() {
     const v = st.hv ?? tabView(1);
-    const tabs = `<div class="seg">${RANGES.map(([dd, l]) => `<button data-hist="${dd}" class="${!v.back && v.tab === dd ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-    const isDay = v.kind === 'day' && !v.days;
-    const nav = v.back ? `<div class="hnav"><button class="link" id="dh-hback">‹ ${esc(v.back.title)}</button>
-      ${isDay ? `<span class="hnav-day"><button class="link" id="dh-hprev" title="Day before">‹</button><b>${esc(v.title)}</b><button class="link" id="dh-hnext" title="Next day" ${addDays(v.from, 1) > Date.now() ? 'disabled' : ''}>›</button></span>` : `<b>${esc(v.title)}</b>`}</div>` : '';
+    const note = (day, alone) => `${day ? 'Point at a chart to see any moment. Click an event to mark it on the charts. ' : ''}Readings are about 3 minutes apart, so times are within a few minutes. ${alone ? `${v.hour ? 'The hour before wasn’t' : v.roll ? 'The 24 hours before weren’t' : 'The day before wasn’t'} recorded for the same length of time, so there is no comparison. ` : ''}${cfg.historyPush?.enabled ? 'Saved on this Homebridge server and sent to your own server.' : 'Saved only on this Homebridge server.'}`;
+    const csv = VIEW ? (st.history || []).filter((h) => h.story?.hours.length).map((h, i, all) => `<button class="link small" data-csv="${esc(h.uuid)}">Download ${all.length > 1 ? esc(h.name) : 'as CSV'}</button>`).join('') : '';
+    const tabs = `<div class="hbar-top">${VIEW ? '<h3>History</h3>' : ''}<div class="seg">${ranges().map(([dd, l]) => `<button data-hist="${dd}" class="${v.tab === dd ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${csv}<div class="hdate"><button id="dh-hprev" aria-label="Earlier" ${v.step ? '' : 'hidden'}>‹</button><b>${esc(v.title)}</b><button id="dh-hnext" aria-label="Later" ${v.step ? '' : 'hidden'} ${v.to >= Date.now() - 60000 || v.isNow ? 'disabled' : ''}>›</button></div></div>
+      ${v.back ? `<button class="link" id="dh-hback">Back to ${esc(v.back.title)}</button>` : ''}`;
     const list = st.history;
-    if (!list) return `${tabs}${nav}<div class="muted small" style="margin-top:10px">Loading…</div>`;
-    if (!list.length || list.every((h) => !h.story?.hours.length)) return `${tabs}${nav}<div class="tip">Nothing recorded for this period. The plugin saves a reading about every 3 minutes while the Daikin cloud is connected.</div>`;
-    st.tl = []; st.ev = [];
-    return tabs + nav + list.map((h) => {
-      const g = agg(h.story.hours), day = v.kind === 'day';
-      const from = day ? Math.max(h.from, (h.rows[0]?.t ?? h.from) - 5 * 60000) : h.from, to = h.to;
-      const ev = day ? eventsOf(h.story, h.summary.oneCleanRuns, h.from, h.to) : [];
-      const evId = st.ev.push(ev) - 1;
-      return `${list.length > 1 ? `<div class="group-title">${esc(h.name)}</div>` : ''}
-        <div class="headline">${esc(headline(g))}</div>
-        ${cardsHtml(g, h.story)}
-        ${day ? dayChart(h, from, to) : rowsChart(h, v)}
-        ${day ? `<div data-evs="${evId}">${eventsHtml(ev)}</div>` : ''}
-        <div class="muted small" style="margin-top:10px">${day ? 'Point at the chart to see any moment; click an entry to mark it on the chart. ' : ''}Times come from readings about every 3 minutes, so they're within a few minutes. Saved only on this Homebridge server. <button class="link" data-csv="${esc(h.uuid)}">Download as CSV</button></div>`;
+    if (!list) return `${tabs}<div class="muted small" style="margin-top:10px">Loading…</div>`;
+    if (!list.length || list.every((h) => !h.story?.hours.length)) return `${tabs}<div class="tip">Nothing was recorded in this period. The plugin saves a reading about every 3 minutes while the Daikin cloud is connected.</div>`;
+    st.tl = []; st.ev = []; st.note = '';
+    return tabs + list.map((h) => {
+      const day = v.kind === 'day', g = agg(h.story.hours), dayEnd = v.roll || v.hour ? v.to : addDays(v.from, 1), full = (v.hour && (st.wide || []).find((q) => q.uuid === h.uuid)) || h, ev = day ? eventsOf(full.story, full.summary.oneCleanRuns, v.from, dayEnd) : [], evId = st.ev.push(ev) - 1;
+      const pb = day && (st.before || []).find((q) => q.uuid === h.uuid), pg = pb ? agg(pb.story.hours) : null;
+      st.note = note(day, day && enough(g) && !comparable(g, pg));
+      return `<div class="hgroup">${list.length > 1 ? `<div class="group-title">${esc(h.name)}</div>` : ''}<div class="hpanel${day && isWide() ? ' side' : ''}">${factsHtml(g, h.story, pg)}
+        ${day ? dayChart(h, v.from, dayEnd) : periodTable(h, v)}
+        ${day ? `<div data-evs="${evId}">${eventsHtml(ev)}</div>` : ''}</div>
+        ${VIEW ? '' : `<div class="muted small hnote">${note(day, day && enough(g) && !comparable(g, pg))} <button class="link" data-csv="${esc(h.uuid)}">Download as CSV</button></div>`}</div>`;
     }).join('');
   }
 
-  /** Hover the day chart for one reading's values; click an event to mark it. Click a row to open that day or week. */
+  /** Point at the chart for one reading's values; click an event to mark it; click a line to open that day, week or month. */
   function wireHistory() {
     document.querySelectorAll('svg.tl').forEach((svg) => {
       const c = st.tl?.[+svg.dataset.tl]; if (!c || !c.rows.length) return;
-      const tip = svg.parentElement.querySelector('.tl-tip'), cur = svg.querySelector('.tl-cursor');
-      const hide = () => { tip.style.display = 'none'; cur.setAttribute('opacity', '0'); };
+      const tip = svg.parentElement.querySelector('.tl-tip'), curs = svg.closest('.hgroup').querySelectorAll('.tl-cursor');
+      const hide = () => { tip.style.display = 'none'; curs.forEach((l) => l.setAttribute('opacity', '0')); };
       svg.addEventListener('mouseleave', hide);
       svg.addEventListener('mousemove', (e) => {
         const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) * (c.W / box.width);
@@ -680,48 +866,62 @@
         const t = c.from + ((vx - c.L) / c.PW) * (c.to - c.from);
         let r = c.rows[0]; for (const q of c.rows) if (Math.abs(q.t - t) < Math.abs(r.t - t)) r = q;
         if (Math.abs(r.t - t) > 20 * 60000) return hide();
-        const rx = c.L + Math.min(1, Math.max(0, (r.t - c.from) / (c.to - c.from))) * c.PW;
-        cur.setAttribute('x1', rx); cur.setAttribute('x2', rx); cur.setAttribute('opacity', '.35');
-        const seg = c.sto.run.find(([a, b]) => r.t >= a && r.t < b), sys = seg ? SYS[seg[2]] : null;
-        const air = Math.max(r.pl ?? -1, r.vl ?? -1);
-        const line = (col, l, val) => val ? `<div><span class="dot" style="background:${col}"></span>${l} <b>${val}</b></div>` : '';
-        tip.innerHTML = `<div class="muted" style="margin-bottom:2px">${esc(hm(r.t))}</div>`
-          + line('var(--in)', 'Inside', r.it === undefined ? '' : `${fT(r.it)}${r.ih !== undefined ? ` · ${Math.round(r.ih)}%` : ''}`)
-          + line('var(--out)', 'Outside', r.ot === undefined ? '' : fT(r.ot))
-          + line('#0a84ff66', 'Set to', r.md === undefined ? '' : setTxt(r.md, r.hs, r.cs))
-          + line(sys ? sys[2] : 'var(--track)', 'System', sys ? sys[0] : 'Idle')
-          + line(air < 0 ? 'var(--track)' : AIRC[Math.min(3, air)], 'Air', air < 0 ? '' : LEVEL[Math.min(3, air)])
-          + (r.oc ? line(r.ocBy === 'auto' ? '#30d158' : '#0a84ff', 'One Clean', 'running') : '');
+        const rx = c.L + (r.t - c.from) / (c.to - c.from) * c.PW;
+        curs.forEach((l) => { l.setAttribute('x1', rx); l.setAttribute('x2', rx); l.setAttribute('opacity', '.6'); });
+        const line = (l, val, col) => val ? `<span>${l}</span><b>${col ? `<i class="key" style="background:${col}"></i>` : ''}${val}</b>` : '';
+        const lvl = (n) => n === undefined ? '' : LEVEL[Math.min(3, n)], s = SYS[r.run];
+        tip.innerHTML = `<div class="tip-t">${st.hv?.roll && dayStart(r.t) !== dayStart(Date.now()) ? 'Yesterday, ' : ''}${esc(hm(r.t))}</div><div class="tip-g">`
+          + line('Inside', r.it === undefined ? '' : fT(r.it)) + line('Inside humidity', r.ih === undefined ? '' : `${Math.round(r.ih)}%`) + line('Outside', r.ot === undefined ? '' : fT(r.ot)) + line('Outside humidity', r.oh === undefined ? '' : `${Math.round(r.oh)}%`)
+          + line('Set to', r.md === undefined ? '' : setTxt(r.md, r.hs, r.cs)) + line('Humidity target', r.ht === undefined ? '' : `${r.ht}%`)
+          + line('System', r.run === undefined ? '' : s ? s[0] : 'Idle', s?.[1])
+          + line('Particles', lvl(r.pl), r.pl ? AIRC[Math.min(3, r.pl)] : 'var(--clean)') + line('Chemicals', lvl(r.vl), r.vl ? AIRC[Math.min(3, r.vl)] : 'var(--clean)')
+          + line('One Clean', r.oc ? 'Running' : '', 'var(--oneclean)') + line('Schedule', r.sc ? ['', 'Following', 'On hold'][r.sc] : '') + line('Away', r.aw ? 'On' : '', 'var(--away)')
+          + line('Fault', r.fa ? esc(r.fa) : '', 'var(--bad2)') + line('Local connection', r.lc === 0 ? 'Dropped' : '') + '</div>';
         tip.style.display = 'block';
         const px = rx * (box.width / c.W), tw = tip.offsetWidth;
         tip.style.left = `${px + 14 + tw > box.width ? px - tw - 14 : px + 14}px`;
       });
     });
     document.querySelectorAll('[data-evs]').forEach((box) => {
-      const ev = st.ev?.[+box.dataset.evs] || [], svg = box.previousElementSibling?.querySelector('svg.tl');
+      const more = box.querySelector('details'); if (more) more.ontoggle = () => { st.evOpen = more.open; };
+      const ev = st.ev?.[+box.dataset.evs] || [], svgs = box.closest('.hgroup').querySelectorAll('svg.tl');
+      box.querySelectorAll('[data-evcat]').forEach((b) => b.onclick = () => { st.evCat = b.dataset.evcat; render(); });
       box.querySelectorAll('[data-ev]').forEach((btn) => btn.onclick = () => {
-        const c = svg && st.tl[+svg.dataset.tl], e = ev[+btn.dataset.ev]; if (!c || !e) return;
+        const c = svgs.length && st.tl[+svgs[0].dataset.tl], e = ev[+btn.dataset.ev]; if (!c || !e) return;
         const X = (t) => c.L + Math.min(1, Math.max(0, (t - c.from) / (c.to - c.from))) * c.PW;
-        const hl = svg.querySelector('.tl-hl'), x0 = X(e.a), w = Math.max(4, X(e.b) - x0);
+        const x0 = X(e.a), w = Math.max(4, X(e.b) - x0);
+        const mark = (o) => svgs.forEach((s) => { const hl = s.querySelector('.tl-hl'); hl.setAttribute('x', x0 - 2); hl.setAttribute('width', w + 4); hl.setAttribute('opacity', o); });
         const was = btn.classList.contains('on');
         box.querySelectorAll('.ev.on').forEach((b) => b.classList.remove('on'));
-        if (was) { hl.setAttribute('opacity', '0'); return; }
-        btn.classList.add('on'); hl.setAttribute('x', x0 - 2); hl.setAttribute('width', w + 4); hl.setAttribute('opacity', '.13');
+        if (was) return mark('0');
+        btn.classList.add('on'); mark('.12');
       });
     });
-    document.querySelectorAll('.drow').forEach((g) => g.onclick = () => {
+    document.querySelectorAll('.pt-row[data-open]').forEach((g) => g.onclick = () => {
       const a = +g.dataset.open, back = st.hv;
-      if (g.dataset.kind === 'week') loadHistory({ kind: 'days', from: a, to: Math.min(Date.now(), addDays(a, 7)), back,
-        title: `${new Date(a).toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${new Date(addDays(a, 6)).toLocaleDateString([], { month: 'short', day: 'numeric' })}` });
+      if (g.dataset.kind === 'month') loadHistory(daysView(a, addMonths(a, 1), back, new Date(a).toLocaleDateString([], { month: 'long', year: 'numeric' })));
+      else if (g.dataset.kind === 'week') loadHistory(daysView(a, addDays(a, 7), back));
       else loadHistory(dayView(a, back));
     });
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    const move = (n) => { const v = st.hv, today = dayStart(Date.now());
+      if (v.hour) return (n < 0 || !v.isNow) && loadHistory(v.to + n * HOURMS > Date.now() - 600000 ? hourView() : hourView(v.to + n * HOURMS));
+      if (v.roll) return n < 0 && loadHistory({ ...dayView(addDays(today, -1)), tab: 1 });
+      if (v.tab === 1 && n > 0 && addDays(v.from, 1) >= today) return loadHistory(rollView());
+      loadHistory(v.kind === 'day' ? { ...dayView(addDays(v.from, n), v.back), tab: v.tab } : { ...daysView(addDays(v.from, n * v.step), addDays(v.from, (n + 1) * v.step), v.back), tab: v.tab }); };
     on('dh-hback', () => loadHistory(st.hv.back));
-    on('dh-hprev', () => loadHistory(dayView(addDays(st.hv.from, -1), st.hv.back)));
-    on('dh-hnext', () => loadHistory(dayView(addDays(st.hv.from, 1), st.hv.back)));
+    on('dh-hprev', () => move(-1));
+    on('dh-hnext', () => move(1));
   }
-  const dayView = (a, back) => ({ kind: 'day', from: a, to: Math.min(Date.now(), addDays(a, 1)), back,
-    title: new Date(a).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) });
+  /** The last hour, or the hour up to `to`. */
+  const hourView = (to) => { const b = to ?? Date.now(), a = b - HOURMS, today = dayStart(Date.now()), d = dayStart(b - 1);
+    const on = d === today ? '' : d === addDays(today, -1) ? 'Yesterday, ' : `${new Date(b - 1).toLocaleDateString([], { month: 'short', day: 'numeric' })}, `;
+    return { kind: 'day', hour: true, roll: !to, tab: HOUR, step: 1, isNow: !to, from: a, to: b, title: to ? `${on}${hm(a)} – ${hm(b)}` : 'Last hour' }; };
+  const rollView = () => ({ kind: 'day', roll: true, tab: 1, step: 1, isNow: true, from: Date.now() - DAYMS, to: Date.now(), title: 'Last 24 hours' });
+  const dayView = (a, back) => ({ kind: 'day', step: 1, upto: addDays(a, 1), isNow: a === dayStart(Date.now()), from: a, to: Math.min(Date.now(), addDays(a, 1)), back,
+    title: `${a === dayStart(Date.now()) ? 'Today, ' : a === addDays(dayStart(Date.now()), -1) ? 'Yesterday, ' : `${new Date(a).toLocaleDateString([], { weekday: 'long' })}, `}${new Date(a).toLocaleDateString([], { month: 'long', day: 'numeric' })}` });
+  const daysView = (a, b, back, title) => { const f = (t) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return { kind: 'days', upto: b, step: title ? 0 : Math.round((b - a) / DAYMS), isNow: b > Date.now(), from: a, to: Math.min(Date.now(), b), back, title: title || `${f(a)} – ${f(addDays(b, -1))}` }; };
 
   /** Light or dark, following the Homebridge theme. */
   function applyTheme() {
@@ -746,7 +946,7 @@
       <input class="form-control" data-manual="${i}" placeholder="192.168.1.50" value="${esc(d.host || '')}">
       <input class="form-control" data-cloudname="${i}" placeholder="Name in the Daikin app (if different)" value="${esc(d.cloudName || '')}">
       <button class="btn btn-sm btn-outline-secondary" data-remove="${i}">Remove</button></div>`).join('');
-    return `<details ${cfg.devices?.length || cfg.ignore?.length || cfg.debug ? 'open' : ''}><summary>Advanced</summary>
+    return `<details ${cfg.devices?.length || cfg.ignore?.length || cfg.debug || cfg.historyPush?.enabled || st.advOpen ? 'open' : ''}><summary>Advanced</summary>
       <div style="margin-top:12px">
         <div class="field"><label>Thermostat addresses (only if it isn't found automatically)</label>
           <div class="muted small" style="margin-bottom:6px">Needed on networks where Homebridge can't see device announcements, such as separate IoT networks or Docker bridge mode. Give the thermostat a fixed IP in your router first.</div>
@@ -760,6 +960,14 @@
           <select id="dh-gap" class="form-control" style="max-width:220px"><option value="">Keep the thermostat's setting</option>${[3, 4, 5].map((g) => `<option value="${g}" ${cfg.autoGapF === g ? 'selected' : ''}>${g}°F${g === 5 ? ' (Daikin default)' : ''}</option>`).join('')}</select></div>
         <div class="field"><label for="dh-poll">Local refresh</label>
           <select id="dh-poll" class="form-control" style="max-width:220px">${[5, 10, 15, 30, 60].map((s) => `<option value="${s}" ${(cfg.localPollSeconds ?? 10) === s ? 'selected' : ''}>Every ${s} seconds${s === 10 ? ' (recommended)' : ''}</option>`).join('')}</select></div>
+        <div class="field"><label for="dh-keep">Keep history for</label>
+          <div class="muted small" style="margin-bottom:6px">A year takes about 35 MB on your Homebridge server. If you choose a shorter time, older readings are deleted for good.</div>
+          <select id="dh-keep" class="form-control" style="max-width:220px">${[[90, '90 days (default)'], [180, '6 months'], [365, '1 year']].map(([d, l]) => `<option value="${d}" ${keepDays() === d ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="toggle-row" style="border-top:0"><div class="grow"><b>Send history to my server</b><div class="muted small">Optional, for people who run their own database or dashboard. Sends a copy of each new reading to the address below, about every 3 minutes. Never sends your Daikin login. Use an https address if it is outside your home.</div></div>
+          <label class="switch"><input type="checkbox" id="dh-push" ${cfg.historyPush?.enabled ? 'checked' : ''}><span></span></label></div>
+        ${cfg.historyPush?.enabled ? `<div class="field"><label for="dh-pushurl">Address</label><input id="dh-pushurl" class="form-control" placeholder="http://192.168.1.20:8080/readings" value="${esc(cfg.historyPush.url || '')}">
+          <label for="dh-pushkey" style="margin-top:8px">Access key (optional)</label><input id="dh-pushkey" type="password" autocomplete="off" class="form-control" value="${esc(cfg.historyPush.key || '')}">
+          <div style="margin-top:8px"><button class="btn btn-sm btn-outline-secondary" id="dh-pushtest">Send a test</button> <span class="muted small">${esc(st.pushNote || '')}</span></div></div>` : ''}
         <div class="field"><label>Child bridge</label><div class="muted small">${cfg._bridge
           ? '✓ Runs on its own child bridge: saving here restarts only this plugin.'
           : 'Tip: run it on its own child bridge so your other accessories are never interrupted. Close this window, then on the plugin card choose <b>⋮ → Child Bridge Config</b> and turn on <b>Use Child Bridge</b>.'}</div></div>
@@ -768,7 +976,91 @@
       </div></details>`;
   }
 
+  /** Local page: what is happening now, one panel per thermostat. */
+  function nowHtml() {
+    const list = st.status;
+    if (st.offline) return '<div class="conn bad">Can’t reach Homebridge right now. Trying again every few seconds.</div>';
+    if (!list) return '<div class="skeleton"></div>';
+    if (!list.length) return '<div class="tip">Waiting for the first answer from the thermostat.</div>';
+    const pct = (n) => (n === undefined ? '' : `${Math.round(n)}% humidity`);
+    return list.map((d) => {
+      const r = d.now, s = STATES[r.run], air = Math.max(r.pl ?? -1, r.vl ?? -1);
+      const why = air > 0 ? AIRWHY[`${r.pl ? 'p' : ''}${r.vl ? 'v' : ''}`] : '';
+      const f = (name, value, note, color) => `<div class="fact"><div class="fact-n">${name}</div><div class="fact-v${String(value).length > 9 ? ' long' : ''}"${color ? ` style="color:${color}"` : ''}>${esc(value)}</div><div class="fact-s">${esc(note || '')}</div></div>`;
+      const set = r.md === 3 ? `${Math.round(F(r.hs))}–${fT(r.cs)}` : r.md === 1 || r.md === 4 ? fT(r.hs) : r.md === 2 ? fT(r.cs) : 'Off';
+      const mode = [r.md ? MODES[r.md] : '', r.aw ? 'Away' : '', r.sc ? ['', 'following the schedule', 'schedule on hold'][r.sc] : ''].filter(Boolean).join(', ');
+      const run = r.cd || r.hd ? `${r.hd ? `${r.hd}% heating` : `${r.cd}% cooling`} demand` : '';
+      return `<div class="nowrow"><div class="section-head now-head"><h3 class="grow">${esc(d.name)}</h3><span class="muted small">Updated ${esc(hm(d.updatedAt))}</span></div>
+        ${d.local && (d.cloud || !cfg.email) ? '' : connLineHtml([d])}
+        <div class="hpanel now"><div class="facts">${[
+          f('Inside', fT(r.it), pct(r.ih)),
+          r.md === undefined ? '' : f('Set to', set, mode),
+          s ? f('System', s[0], run, s[1]) : '',
+          r.ot === undefined ? '' : f('Outside', fT(r.ot), pct(r.oh)),
+          air < 0 ? '' : f('Inside air', LEVEL[Math.min(3, air)], r.oc ? 'One Clean is running' : why, air ? 'var(--warn)' : 'var(--cleanT)'),
+        ].join('')}</div></div></div>`;
+    }).join('');
+  }
+
+  /** New values arrive often: only the top and the system details are redrawn, so an open chart stays as it is. */
+  function renderNow() {
+    const a = document.getElementById('dh-now'), b = document.getElementById('dh-sys');
+    if (!a || !b) return render();
+    a.innerHTML = nowHtml();
+    const open = [...b.querySelectorAll('details')].map((x) => x.open);
+    b.innerHTML = systemHtml();
+    document.getElementById('dh-sysnote').innerHTML = sysNote();
+    b.querySelectorAll('details').forEach((x, i) => { x.open = !!open[i]; });
+    bind();
+  }
+
+  /** What the closed System details line says, so nothing important is hidden. */
+  function sysNote() {
+    const some = (t, f) => { const n = (st.status || []).filter(f); return n.length ? `<b class="warn">${t}${st.status.length > 1 ? ` (${n.map((d) => esc(d.name)).join(', ')})` : ''}</b>` : ''; };
+    if (!st.status?.length) return '';
+    return [some('Fault reported', (d) => d.system?.activeFaults?.length || d.now?.fa), some('Air filter due', (d) => d.filter?.change), some('Service due', (d) => d.service?.due)].filter(Boolean).join(', ') || 'Nothing due';
+  }
+
+  function renderView(again) {
+    const app = document.getElementById('app'), wide = isWide();
+    app.classList.toggle('view', true); app.classList.toggle('wide', wide);
+    app.innerHTML = `<div class="section" id="dh-now">${nowHtml()}</div>
+      <div class="section">${historyHtml()}</div>
+      <details class="section" id="dh-sysbox" ${st.sysOpen ? 'open' : ''}><summary><h3>System details</h3><span class="small muted" id="dh-sysnote">${sysNote()}</span></summary><div id="dh-sys">${systemHtml()}</div></details>
+      <div class="footer">${st.note || ''}<br>Information only. Nothing can be changed here. Unofficial plugin; not affiliated with or endorsed by Daikin.</div>`;
+    const box = document.getElementById('dh-sysbox'); box.ontoggle = () => { st.sysOpen = box.open; };
+    if (wide && !again && fit()) return renderView(true);
+    bind();
+  }
+
+  /** Give the chart the height that is left in the window, and the list beside it the same. True when something changed. */
+  function fit() {
+    const svg = document.querySelector('.side svg.tl'); if (!svg) return false;
+    const side = svg.closest('.side'), top = svg.getBoundingClientRect().top + scrollY;
+    const below = 5 + 10 + 10 + document.querySelector('#dh-sysbox summary').offsetHeight + 20 + 10;
+    const h = Math.round(innerHeight - top - below), min = 40 + 0.57 * +svg.dataset.full;
+    const was = [st.fitH, st.fitEv].join();
+    st.fitH = h; st.fitEv = Math.round(top - (side.getBoundingClientRect().top + scrollY) + Math.max(min, h) + 5);
+    return was !== [st.fitH, st.fitEv].join();
+  }
+
+  /** The local page's settings: a switch, then its address and port. */
+  function pageHtml() {
+    const p = cfg.localPage || {}, port = p.port || 8590, url = `http://${location.hostname}:${port}`;
+    return `<div class="toggle-row" style="border-top:0;padding:0"><div class="grow"><h3>Local page</h3><div class="muted small">Your system and its history on a page of its own, in any browser on your home network. Information only: nothing can be changed there. Everyone on your network can open it.</div></div>
+        <label class="switch"><input type="checkbox" id="dh-page" aria-label="Local page" ${p.enabled ? 'checked' : ''}><span></span></label></div>
+      ${p.enabled ? `<div class="kv" style="margin-top:12px"><span>Address</span><b><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></b><span class="muted small">${esc(st.pageNote || '')}</span></div>
+      <div class="field" style="margin-top:12px"><label for="dh-pageport">Port</label><input id="dh-pageport" class="form-control" type="number" min="1024" max="65535" style="max-width:220px" value="${esc(port)}"></div>` : ''}`;
+  }
+  async function checkPage() {
+    st.pageNote = 'Checking…'; render();
+    let ok = false;
+    for (let i = 0; i < 5 && !ok; i++) { if (i) await new Promise((r) => setTimeout(r, 1500)); ok = (await homebridge.request('/page-check', { port: cfg.localPage?.port }).catch(() => ({}))).ok; }
+    st.pageNote = ok ? '✓ Running' : 'Not answering. Another program may be using this port: try a different one.'; render();
+  }
+
   function render() {
+    if (VIEW) return renderView();
     const accountDone = !!cfg.email || cfg.localOnly;
     const cards = thermostats();
     const thermoBody = st.scanning && !st.local ? '<div class="skeleton"></div>'
@@ -793,7 +1085,8 @@
         <div class="muted small" style="margin-top:-6px;margin-bottom:8px">Details Apple Home has no place for.</div>${systemHtml()}</div>
 
       <div class="section"><div class="section-head"><h3 class="grow">History</h3><button class="link" id="dh-hist">Refresh</button></div>
-        <div class="muted small" style="margin-top:-6px;margin-bottom:8px">What your system did, the temperatures and the air, from the plugin's own readings.</div>${historyHtml()}</div>
+        <div class="muted small" style="margin-top:-6px;margin-bottom:8px">Temperatures, heating and cooling, and the air in your home.</div>${historyHtml()}</div>
+      <div class="section">${pageHtml()}</div>
       <div class="section">${autoHtml()}</div>
       <div class="section">${advancedHtml()}</div>
       <div class="footer">Unofficial plugin; not affiliated with or endorsed by Daikin.</div>`;
@@ -815,6 +1108,7 @@
     document.querySelectorAll('[data-hist]').forEach((el) => el.onclick = () => loadHistory(tabView(+el.dataset.hist)));
     wireHistory();
     applyTheme();
+    if (VIEW) return;
     document.querySelectorAll('[data-auto]').forEach((el) => el.onchange = () => {
       cfg.oneCleanAuto = { ...(cfg.oneCleanAuto || {}), [el.dataset.auto]: +el.value };
       applyFeature();
@@ -829,6 +1123,19 @@
     document.querySelectorAll('[data-remove]').forEach((el) => el.onclick = () => { cfg.devices.splice(+el.dataset.remove, 1); if (!cfg.devices.length) delete cfg.devices; save(); render(); scan(); });
     const gap = document.getElementById('dh-gap'); if (gap) gap.onchange = () => { if (gap.value) cfg.autoGapF = +gap.value; else delete cfg.autoGapF; applyFeature(); setTimeout(loadStatus, 8000); };
     const poll = document.getElementById('dh-poll'); if (poll) poll.onchange = () => { cfg.localPollSeconds = +poll.value; save(); };
+    const keep = document.getElementById('dh-keep'); if (keep) keep.onchange = () => { cfg.historyDays = +keep.value; st.advOpen = true; applyFeature(); };
+    const setPush = (o) => { cfg.historyPush = { ...(cfg.historyPush || {}), ...o }; st.pushNote = ''; st.advOpen = true; applyFeature(); };
+    const setPage = async (o) => { cfg.localPage = { ...(cfg.localPage || {}), ...o }; await applyFeature(); if (cfg.localPage.enabled) checkPage(); };
+    const lp = document.getElementById('dh-page'); if (lp) lp.onchange = () => setPage({ enabled: lp.checked });
+    const lo = document.getElementById('dh-pageport'); if (lo) lo.onchange = () => { const n = Math.round(+lo.value); if (n >= 1024 && n <= 65535) setPage({ port: n }); else { st.pageNote = 'Choose a port from 1024 to 65535.'; render(); } };
+    const pu = document.getElementById('dh-push'); if (pu) pu.onchange = () => setPush({ enabled: pu.checked });
+    const pa = document.getElementById('dh-pushurl'); if (pa) pa.onchange = () => setPush({ url: pa.value.trim() });
+    const pk = document.getElementById('dh-pushkey'); if (pk) pk.onchange = () => setPush({ key: pk.value.trim() });
+    on('dh-pushtest', async () => {
+      st.pushNote = 'Sending…'; render();
+      const r = await homebridge.request('/push-test', { url: cfg.historyPush?.url, key: cfg.historyPush?.key }).catch((e) => ({ error: e.message }));
+      st.pushNote = r?.ok ? '✓ Your server accepted it.' : `Didn’t work: ${r?.error || 'unknown error'}`; render();
+    });
     const dbg = document.getElementById('dh-debug'); if (dbg) dbg.onchange = () => { cfg.debug = dbg.checked; save(); };
   }
 

@@ -48,10 +48,20 @@ test('circulate speed and indoor particle/chemical levels are read', () => {
 });
 
 test('feature defaults: everything on except No Response on cloud items, state sensors and separate tiles; user choices kept', () => {
-  const { cloudNoResponse, stateSensors, separateTiles, filterResetSwitch, ...rest } = featuresFrom({
+  const {
+    cloudNoResponse,
+    stateSensors,
+    separateTiles,
+    filterResetSwitch,
+    awaySwitch,
+    scheduleSwitch,
+    resumeAfterAway,
+    ...rest
+  } = featuresFrom({
     platform: 'DaikinOneHybrid',
   } as never);
   assert.equal(cloudNoResponse, false); // Apple Home would mark the whole grouped thermostat "No Response"
+  assert.ok(!awaySwitch && !scheduleSwitch && !resumeAfterAway); // opt-in
   assert.equal(stateSensors, false); // opt-in: keeps the tile tidy
   assert.equal(separateTiles, false); // opt-in: switching makes new accessories in Apple Home
   assert.equal(filterResetSwitch, false); // opt-in: an extra tile that restarts the filter timer
@@ -178,6 +188,22 @@ test('history story: hour totals, stretches, set changes, range', () => {
   );
   assert.equal(s.set.length, 3); // first, change to 24 °C, back to 25 °C
   const total = s.hours.reduce((a, b) => a + b.min, 0);
+  // Averages are by time: value x minutes over minutes, for every hour that has a reading.
+  const [sum, mins] = s.hours.reduce(([a, b], x) => [a + (x.av.it?.[0] ?? 0), b + (x.av.it?.[1] ?? 0)], [0, 0]);
+  assert.ok(mins > 0 && mins <= total && sum / mins >= 15 && sum / mins <= 35);
+  const two = story([
+    { t: 0, it: 20, oh: 40 },
+    { t: 9 * MIN, it: 30 },
+  ]); // 9 minutes at 20, then 3 at 30
+  assert.deepEqual(two.hours[0].av, { it: [270, 12], oh: [360, 9] });
+  // Starts: only when a reading shortly before shows it was not running; backup heat is not a new start.
+  const at = (m: number, run: number) => ({ t: m * MIN, run });
+  const starts = (rows: { t: number; run: number }[], before?: { t: number; run: number }) =>
+    story(rows, before).hours.reduce((a, x) => [a[0] + (x.st.cool ?? 0), a[1] + (x.st.heat ?? 0)], [0, 0]);
+  assert.deepEqual(starts([at(0, 1), at(3, 5), at(6, 1), at(9, 1), at(12, 3), at(15, 8), at(18, 3)]), [1, 1]);
+  assert.deepEqual(starts([at(3, 1)], at(0, 5)), [1, 0]); // started right after midnight
+  assert.deepEqual(starts([at(3, 1)], at(0, 1)), [0, 0]); // was already cooling
+  assert.deepEqual(starts([at(0, 5), at(40, 1)]), [0, 0]); // a gap: nobody knows when it started
   assert.equal(total, 18); // a 48-minute gap counts as one 3-minute reading, not 48 minutes
   assert.equal(inRange({ t: 0, it: 30, md: 3, hs: 25, cs: 26.7 }), false);
   assert.equal(inRange({ t: 0, it: 27, md: 3, hs: 25, cs: 26.7 }), true); // 81 °F: within 1 °F
@@ -431,4 +457,14 @@ test('settings schema: "required" is always a list of existing fields', () => {
   assert.deepEqual(schema.required, ['name']);
   assert.deepEqual(schema.properties.devices.items.required, ['host']);
   walk(schema);
+});
+
+test('history: nothing is counted past the end of the period', () => {
+  const t0 = Date.UTC(2026, 0, 5, 10, 0);
+  const rows = [0, 3, 6, 9].map((m) => ({ t: t0 + m * 60_000, run: 1, it: 25, pl: 0, vl: 0 }));
+  const cut = story(rows, undefined, t0 + 10 * 60_000);
+  assert.equal(cut.hours[0].min, 10);
+  assert.equal(cut.hours[0].run[1], 10);
+  assert.equal(cut.run[0][1], t0 + 10 * 60_000);
+  assert.equal(story(rows).hours[0].min, 12); // without an end, the last reading stands for its 3 minutes
 });

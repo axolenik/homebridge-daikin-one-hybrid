@@ -77,6 +77,8 @@ export interface FilterStatus {
   daysLimit?: number;
 }
 
+export type ScheduleState = 'off' | 'following' | 'hold';
+
 export interface HumidityTarget {
   field: 'dehumSP' | 'humSP';
   target: number;
@@ -154,6 +156,10 @@ export interface CloudExtras {
   /** Humidity target the system can act on: dehumidify (AC) or humidify (humidifier installed). */
   humidity?: HumidityTarget;
   oneCleanActive?: boolean;
+  /** Daikin's Away is on (the thermostat uses its Away temperatures). */
+  away?: boolean;
+  /** Daikin's schedule: off, being followed, or on but paused by a hold or Away. */
+  schedule?: ScheduleState;
   /** Circulate Air speed for "always on": 0 low, 1 medium, 2 high. */
   fanSpeed?: number;
   emergencyHeatAvailable?: boolean;

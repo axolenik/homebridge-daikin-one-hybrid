@@ -126,6 +126,24 @@
             "type": "boolean",
             "default": false
           },
+          "awaySwitch": {
+            "title": "Away switch (cloud)",
+            "type": "boolean",
+            "default": false,
+            "description": "Turns Daikin's Away on or off from Apple Home."
+          },
+          "scheduleSwitch": {
+            "title": "Schedule switch (cloud)",
+            "type": "boolean",
+            "default": false,
+            "description": "Turns the schedule set in the Daikin app on or off."
+          },
+          "resumeAfterAway": {
+            "title": "Return to the schedule after Away",
+            "type": "boolean",
+            "default": false,
+            "description": "When the Away switch is turned off, go back to the schedule."
+          },
           "problemAlert": {
             "title": "System Problem alert sensor (cloud)",
             "type": "boolean",
@@ -216,6 +234,75 @@
         "type": "array",
         "items": {
           "type": "string"
+        }
+      },
+      "historyDays": {
+        "title": "Keep history for",
+        "type": "integer",
+        "default": 90,
+        "oneOf": [
+          {
+            "title": "90 days",
+            "enum": [
+              90
+            ]
+          },
+          {
+            "title": "6 months",
+            "enum": [
+              180
+            ]
+          },
+          {
+            "title": "1 year",
+            "enum": [
+              365
+            ]
+          }
+        ],
+        "description": "A shorter time deletes older readings for good."
+      },
+      "historyPush": {
+        "title": "Send history to my server",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "title": "Send a copy of each reading",
+            "type": "boolean",
+            "default": false
+          },
+          "url": {
+            "title": "Address",
+            "type": "string",
+            "description": "For example http://192.168.1.20:8080/readings"
+          },
+          "key": {
+            "title": "Access key (optional)",
+            "type": "string",
+            "x-schema-form": {
+              "type": "password"
+            },
+            "description": "Sent as \"Authorization: Bearer <key>\"."
+          }
+        }
+      },
+      "localPage": {
+        "title": "Local page",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "title": "Show a page on my home network",
+            "type": "boolean",
+            "default": false,
+            "description": "Your system and its history in any browser at home. Information only: nothing can be changed there. Everyone on your home network can open it."
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer",
+            "default": 8590,
+            "minimum": 1024,
+            "maximum": 65535
+          }
         }
       }
     }

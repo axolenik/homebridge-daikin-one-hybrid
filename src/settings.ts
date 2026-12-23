@@ -31,6 +31,9 @@ export interface HybridConfig {
     oneClean?: boolean; // default true
     filterResetSwitch?: boolean; // default false: a Reset Filter switch next to One Clean
     problemAlert?: boolean; // default true: "System Problem" sensor, on while Daikin reports a fault
+    awaySwitch?: boolean; // default false: Daikin's Away as a switch
+    scheduleSwitch?: boolean; // default false: Daikin's schedule as a switch
+    resumeAfterAway?: boolean; // default false: turning Away off also returns to the schedule
     stateSensors?: boolean; // default false: read-only Heating / Cooling / Fan sensors for automations
     separateTiles?: boolean; // default false: Circulate Air, One Clean and Emergency Heat as their own accessories
     cloudNoResponse?: boolean; // default false: Apple Home marks the WHOLE grouped thermostat "No Response" if any item fails
@@ -44,5 +47,11 @@ export interface HybridConfig {
     restHours?: number;
     maxPerDay?: number;
   };
+  /** How long readings are kept: 90 (default), 180 or 365 days. */
+  historyDays?: number;
+  /** Also send each reading to the user's own server. Off by default. */
+  historyPush?: { enabled?: boolean; url?: string; key?: string };
+  /** Information-only page on the home network. Off by default. */
+  localPage?: { enabled?: boolean; port?: number };
   debug?: boolean;
 }

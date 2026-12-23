@@ -21,6 +21,11 @@ export interface Features {
   problemAlert: boolean;
   /** Read-only Heating / Cooling / Fan sensors for automations. */
   stateSensors: boolean;
+  /** Daikin's Away and Schedule as switches (opt-in). */
+  awaySwitch: boolean;
+  scheduleSwitch: boolean;
+  /** Turning Away off also returns to the schedule. */
+  resumeAfterAway: boolean;
   /** A "Reset Filter" switch (Apple Home shows no reset for filters); it turns itself off after resetting. */
   filterResetSwitch: boolean;
   /**
@@ -76,6 +81,8 @@ export class ThermostatAccessory {
   private filterSvc?: Svc;
   private filterReset?: Svc;
   private oneClean?: Svc;
+  private away?: Svc;
+  private schedule?: Svc;
   private problem?: Svc;
   private stHeat?: Svc;
   private stCool?: Svc;
@@ -342,8 +349,24 @@ export class ThermostatAccessory {
       'aqin',
     );
     this.aqOut = this.ensure(this.aqOut, false, S.AirQualitySensor, 'Outdoor Air Quality', 'aqout');
-    // One Clean is an air purifier since 0.1.0-dev.20 (Off / On / Auto). Away and Schedule were removed. Drop the old tiles.
-    for (const sub of ['oneclean', 'away', 'schedule']) this.ensure(undefined, false, S.Switch, '', sub);
+    // One Clean is an air purifier since 0.1.0-dev.20 (Off / On / Auto). Drop the old tile.
+    this.ensure(undefined, false, S.Switch, '', 'oneclean');
+    // Opt-in, and only where the cloud accepts changes (the Local API has neither).
+    const cloudSwitch = this.device.hasCloud && this.device.cloudCanWrite;
+    this.away = this.ensure(
+      this.away,
+      this.features.awaySwitch && cloudSwitch && (x.away !== undefined || has('away')),
+      S.Switch,
+      'Away',
+      'away',
+    );
+    this.schedule = this.ensure(
+      this.schedule,
+      this.features.scheduleSwitch && cloudSwitch && (x.schedule !== undefined || has('schedule')),
+      S.Switch,
+      'Schedule',
+      'schedule',
+    );
     this.oneClean = this.ensure(
       this.oneClean,
       this.features.oneClean && (x.oneCleanActive !== undefined || has('oneclean-ap')),
@@ -405,6 +428,8 @@ export class ThermostatAccessory {
       this.fan.updateCharacteristic(C.CurrentFanState, blowing ? 2 : 1);
     }
     if (core && this.emHeat) this.emHeat.updateCharacteristic(C.On, core.mode === Mode.EmergencyHeat);
+    if (x.away !== undefined) this.away?.updateCharacteristic(C.On, x.away);
+    if (x.schedule !== undefined) this.schedule?.updateCharacteristic(C.On, x.schedule === 'following');
     if (this.outTemp && x.outdoorTemp !== undefined)
       this.outTemp.updateCharacteristic(C.CurrentTemperature, x.outdoorTemp);
     if (this.outTemp) this.outTemp.updateCharacteristic(C.StatusFault, stale);
@@ -429,6 +454,8 @@ export class ThermostatAccessory {
       [this.aqOut, C.AirQuality],
       [this.filterSvc, C.FilterChangeIndication],
       [this.oneClean, C.Active],
+      [this.away, C.On],
+      [this.schedule, C.On],
     ];
   }
 
@@ -504,6 +531,14 @@ export class ThermostatAccessory {
         }
         return this.run(this.device.control({ mode }));
       }),
+    );
+    bind('away', this.away, () =>
+      this.away!.getCharacteristic(C.On).onSet((v) =>
+        this.run(this.device.cloudSet('away', !!v, this.features.resumeAfterAway)),
+      ),
+    );
+    bind('schedule', this.schedule, () =>
+      this.schedule!.getCharacteristic(C.On).onSet((v) => this.run(this.device.cloudSet('schedule', !!v))),
     );
     bind('oneclean-ap', this.oneClean, () => {
       const s = this.oneClean!;

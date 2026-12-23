@@ -15,7 +15,10 @@ import { FoundThermostat, ThermostatDiscovery } from './local/discovery.js';
 import { LocalClient } from './local/localClient.js';
 import { HybridConfig, PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { settingsFrom } from './core/autoClean.js';
-import { HistoryLog, historyFile } from './core/history.js';
+import { HistoryLog, HistoryRow, historyDays, historyFile } from './core/history.js';
+import { HistoryPush, readableRow } from './core/historyPush.js';
+import { DeviceSnapshot } from './core/types.js';
+import { LocalPage } from './web/localPage.js';
 
 interface Ctx {
   mac?: string;
@@ -25,6 +28,8 @@ interface Ctx {
   firmware?: string;
   name?: string;
 }
+
+type PageDevice = { device: ThermostatDevice; acc: ThermostatAccessory };
 
 const STARTUP_WAIT_MS = 6000;
 const CLOUD_LIST_RETRY_MS = 5 * 60_000;
@@ -71,10 +76,52 @@ const FEATURE_LABELS: Record<string, string> = {
   oneClean: 'One Clean',
   filterResetSwitch: 'Reset Filter switch',
   problemAlert: 'System Problem alert',
+  awaySwitch: 'Away switch',
+  scheduleSwitch: 'Schedule switch',
+  resumeAfterAway: 'Return to the schedule after Away',
   stateSensors: 'Heating / Cooling / Fan Running sensors',
   separateTiles: 'Separate tiles',
   cloudNoResponse: 'Show No Response when the cloud is down',
 };
+
+/** The thermostat's values at this moment, in the form history keeps them. */
+function readingOf(s: DeviceSnapshot, handler: ThermostatAccessory, lc: 0 | 1 | undefined, t = Date.now()): HistoryRow {
+  const x = s.extras;
+  const c = s.core;
+  const ai = x.aqIndoor;
+  const ao = x.aqOutdoor;
+  return {
+    t,
+    it: c?.indoorTemp,
+    ih: c?.indoorHum,
+    ot: x.outdoorTemp,
+    oh: x.outdoorHum,
+    aq: ai?.level,
+    pl: ai?.particlesLevel,
+    pv: ai?.particles,
+    vl: ai?.vocLevel,
+    vv: ai?.voc,
+    oa: ao?.aqi,
+    op: ao?.pm25,
+    fan: c?.fan,
+    run: c?.running,
+    md: c?.mode,
+    hs: c?.heatSetpoint,
+    cs: c?.coolSetpoint,
+    oc: !s.extrasUpdatedAt ? undefined : x.oneCleanActive ? 1 : 0, // unknown until the cloud has answered
+    ocBy: handler.oneCleanBy,
+    ocAuto: !s.extrasUpdatedAt ? undefined : handler.oneCleanAuto ? 1 : 0,
+    hd: x.system?.heatPumpHeatDemand,
+    cd: x.system?.heatPumpCoolDemand,
+    ut: x.system?.outdoorUnitTemp,
+    qa: x.system?.quietActive === undefined ? undefined : x.system.quietActive ? 1 : 0,
+    ht: x.humidity?.target,
+    aw: x.away === undefined ? undefined : x.away ? 1 : 0,
+    sc: x.schedule === undefined ? undefined : x.schedule === 'off' ? 0 : x.schedule === 'following' ? 1 : 2,
+    fa: x.system?.activeFaults.map((f) => `${f.unit} ${f.level} ${f.code}`).join('; ') || undefined,
+    lc,
+  };
+}
 
 export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
   private readonly cfg: HybridConfig;
@@ -103,6 +150,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     api.on('shutdown', () => {
       if (this.watcher) unwatchFile(this.api.user.configPath(), this.watcher);
       this.discovery?.stop();
+      this.page?.stop();
       this.devices.forEach((d) => d.device.stop());
     });
   }
@@ -182,6 +230,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
         CLOUD_LIST_RETRY_MS,
       );
     }
+    this.startPage();
     this.watchSettings();
   }
 
@@ -207,6 +256,18 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
           this.devices.forEach((d) => d.acc.setAutoSettings(settingsFrom(cfg.oneCleanAuto)));
           this.log.info('One Clean Auto settings applied without restart.');
         }
+        if (historyDays(cfg.historyDays) !== historyDays(this.cfg.historyDays)) {
+          this.cfg.historyDays = cfg.historyDays;
+          this.histories.forEach((h) => (h.log.days = historyDays(cfg.historyDays)));
+          this.log.info(`History is now kept for ${historyDays(cfg.historyDays)} days.`);
+        }
+        if (JSON.stringify(cfg.historyPush ?? {}) !== JSON.stringify(this.cfg.historyPush ?? {})) {
+          this.cfg.historyPush = cfg.historyPush;
+          this.histories.forEach((h) => h.push.update(cfg.historyPush));
+          this.log.info(`History: sending to your own server is ${cfg.historyPush?.enabled ? 'on' : 'off'}.`);
+        }
+        this.cfg.localPage = cfg.localPage;
+        this.page?.update(cfg.localPage);
         const next = featuresFrom(cfg);
         const changed = (Object.keys(next) as (keyof Features)[]).filter((k) => next[k] !== this.features[k]);
         if (changed.length === 0) return;
@@ -226,6 +287,74 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     watchFile(file, { interval: 2000 }, this.watcher);
   }
   private watcher?: () => void;
+  private readonly histories = new Map<string, { log: HistoryLog; push: HistoryPush }>();
+
+  private page?: LocalPage;
+
+  /** The optional local page. It gets copies of what the plugin knows, never the thermostat itself. */
+  private startPage(): void {
+    this.page = new LocalPage(
+      {
+        storageDir: this.api.user.storagePath(),
+        config: () => ({
+          historyDays: historyDays(this.cfg.historyDays),
+          email: this.cloud ? 'signed in' : undefined, // the page only asks whether there is an account
+          historyPush: { enabled: !!this.cfg.historyPush?.enabled },
+          features: {},
+        }),
+        status: () =>
+          this.nowEach((uuid, name, d, reading) => {
+            const x = d.device.snap.extras;
+            return {
+              uuid,
+              name,
+              now: reading,
+              model: x.model,
+              firmware: x.firmware,
+              local: d.device.snap.localOk,
+              hasLocal: d.device.hasLocal,
+              cloud: d.device.snap.cloudOk,
+              localDownSince: this.downSince.get(`${uuid}:local`),
+              cloudDownSince: this.downSince.get(`${uuid}:cloud`),
+              gapF: d.device.snap.core ? Math.round((d.device.snap.core.deadband * 9) / 5) : undefined,
+              filter: x.filter,
+              service: x.service,
+              equipment: { outdoorModel: x.equipment?.outdoorModel, indoorModel: x.equipment?.indoorModel },
+              running: d.device.snap.core?.running,
+              system: x.system,
+              problem: d.acc.problemSummary,
+              updatedAt: reading.t,
+            };
+          }),
+        now: () =>
+          this.nowEach((uuid, name, d, reading) => {
+            const s = d.device.snap;
+            return {
+              id: uuid,
+              thermostat: name,
+              ...readableRow(reading),
+              outdoorAndAirTime: s.extrasUpdatedAt ? new Date(s.extrasUpdatedAt).toISOString() : undefined,
+              connection: { local: s.localOk, cloud: s.cloudOk },
+              filter: s.extras.filter,
+              service: s.extras.service,
+            };
+          }),
+      },
+      this.dlog,
+    );
+    this.page.update(this.cfg.localPage);
+  }
+
+  /** `time` is when the thermostat last answered, so old values never look current. */
+  private nowEach<T>(fn: (uuid: string, name: string, d: PageDevice, r: HistoryRow) => T): T[] {
+    return [...this.devices].flatMap(([uuid, d]) => {
+      const s = d.device.snap;
+      const at = Math.max(s.coreUpdatedAt ?? 0, s.extrasUpdatedAt ?? 0);
+      if (!at) return [];
+      const lc = d.device.hasLocal ? (s.localOk ? 1 : 0) : undefined;
+      return [fn(uuid, d.parent.displayName, d, readingOf(s, d.acc, lc, at))];
+    });
+  }
 
   /** Apply the "Minimum Auto gap" setting once the thermostat's current gap is known (Local API, else cloud). */
   private gapApplied = new Set<ThermostatDevice>();
@@ -491,7 +620,15 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       saveFaultSeen: (at) => this.store?.saveFaultSeen(uuid, at),
       partHost: (part, name, mode) => this.partHost(acc, part, name, mode),
     });
-    const history = new HistoryLog(historyFile(this.api.user.storagePath(), uuid), (m) => this.dlog.debug(m));
+    const history = new HistoryLog(
+      historyFile(this.api.user.storagePath(), uuid),
+      (m) => this.dlog.debug(m),
+      historyDays(this.cfg.historyDays),
+    );
+    const push = new HistoryPush(label, this.cfg.historyPush, this.dlog);
+    this.histories.set(uuid, { log: history, push });
+    let localSeen = false;
+    let localLost = false; // since the last saved row, so short drops between readings count too
     const accRef = acc;
     let lastSample = 0;
     device.once('unsupported', () => {
@@ -504,39 +641,16 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       this.removeThermostat(accRef, false);
     });
     device.on('update', (s: typeof device.snap) => {
+      if (s.localOk) localSeen = true;
+      else if (localSeen) localLost = true;
       // One history row per cloud reading (about every 3 minutes), with the local values of that moment.
       if (s.extrasUpdatedAt && s.extrasUpdatedAt !== lastSample && s.cloudOk) {
         lastSample = s.extrasUpdatedAt;
-        const x = s.extras;
-        const c = s.core;
-        const ai = x.aqIndoor;
-        const ao = x.aqOutdoor;
-        history.add({
-          t: Date.now(),
-          it: c?.indoorTemp,
-          ih: c?.indoorHum,
-          ot: x.outdoorTemp,
-          oh: x.outdoorHum,
-          aq: ai?.level,
-          pl: ai?.particlesLevel,
-          pv: ai?.particles,
-          vl: ai?.vocLevel,
-          vv: ai?.voc,
-          oa: ao?.aqi,
-          op: ao?.pm25,
-          fan: c?.fan,
-          run: c?.running,
-          md: c?.mode,
-          hs: c?.heatSetpoint,
-          cs: c?.coolSetpoint,
-          oc: x.oneCleanActive ? 1 : 0,
-          ocBy: handler.oneCleanBy,
-          ocAuto: handler.oneCleanAuto ? 1 : 0,
-          hd: x.system?.heatPumpHeatDemand,
-          cd: x.system?.heatPumpCoolDemand,
-          ut: x.system?.outdoorUnitTemp,
-          qa: x.system?.quietActive === undefined ? undefined : x.system.quietActive ? 1 : 0,
-        });
+        const row = readingOf(s, handler, localSeen ? (localLost ? 0 : 1) : undefined);
+        if (history.add(row)) {
+          localLost = !s.localOk && localSeen;
+          void push.add(row);
+        }
       }
       this.saveStatus(accRef.UUID, accRef.displayName, device, accRef.context);
       this.applyGap(device);
@@ -665,6 +779,9 @@ export function featuresFrom(cfg: HybridConfig): Features {
     cloudNoResponse: f.cloudNoResponse ?? false,
     problemAlert: f.problemAlert ?? true,
     filterResetSwitch: f.filterResetSwitch ?? false,
+    awaySwitch: f.awaySwitch ?? false,
+    scheduleSwitch: f.scheduleSwitch ?? false,
+    resumeAfterAway: f.resumeAfterAway ?? false,
     stateSensors: f.stateSensors ?? false,
     separateTiles: f.separateTiles ?? false,
   };

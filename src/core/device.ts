@@ -7,6 +7,9 @@ import {
   humidityPatch,
   isThermostatData,
   awayActive,
+  awayPatch,
+  schedulePatch,
+  scheduleState,
 } from '../cloud/cloudMap.js';
 import { LocalApiError, LocalClient, localInfoToCore } from '../local/localClient.js';
 import { resolveSetpoints } from './temperature.js';
@@ -494,10 +497,15 @@ export class ThermostatDevice extends EventEmitter {
     this.notify();
   }
 
-  /** Cloud-only features (One Clean, Circulate Air speed, humidity target). */
-  async cloudSet(field: 'oneClean', on: boolean): Promise<void>;
+  /** Cloud-only features (One Clean, Away, Schedule, Circulate Air speed, humidity target). */
+  async cloudSet(field: 'oneClean' | 'schedule', on: boolean): Promise<void>;
+  async cloudSet(field: 'away', on: boolean, resumeSchedule: boolean): Promise<void>;
   async cloudSet(field: 'humidity' | 'fanSpeed', value: number): Promise<void>;
-  async cloudSet(field: 'oneClean' | 'fanSpeed' | 'humidity', v: boolean | number): Promise<void> {
+  async cloudSet(
+    field: 'oneClean' | 'away' | 'schedule' | 'fanSpeed' | 'humidity',
+    v: boolean | number,
+    resumeSchedule = false,
+  ): Promise<void> {
     const c = this.o.cloud;
     if (!c) throw new Error('needs a Daikin cloud login');
     if (!c.session.canWrite) throw new Error('not yet supported on this Daikin server');
@@ -509,6 +517,13 @@ export class ThermostatDevice extends EventEmitter {
         patch = { oneCleanFanActive: !!v };
         next = { oneCleanActive: !!v };
         break;
+      case 'away':
+      case 'schedule': {
+        patch = field === 'away' ? awayPatch(!!v, resumeSchedule) : schedulePatch(!!v);
+        const after = { ...this.cloudRaw, ...patch };
+        next = { away: awayActive(after), schedule: scheduleState(after) };
+        break;
+      }
       case 'fanSpeed': {
         const sp = Math.max(0, Math.min(2, Math.round(Number(v))));
         patch = { fanCirculateSpeed: sp };
@@ -526,6 +541,8 @@ export class ThermostatDevice extends EventEmitter {
     Object.assign(this.cloudRaw, patch);
     this.snap.extras = { ...this.snap.extras, ...next };
     this.notify();
+    // Away and Schedule change the temperatures in use: show them soon, not at the next routine check.
+    if (field === 'away' || field === 'schedule') setTimeout(() => void this.pollLocal(), 2000);
     setTimeout(() => void this.pollCloud(), CLOUD_WRITE_STALE_MS + 1000);
   }
 }
