@@ -10,6 +10,8 @@ Control a **Daikin ONE touch or ONE+** smart thermostat in **Apple Home (HomeKit
 Fast **local** control through the thermostat's Local API, the **Daikin cloud** for everything the Local API can't do, and
 **automatic failover** between the two.
 
+**Website:** [axolenik.github.io/homebridge-daikin-one-hybrid](https://axolenik.github.io/homebridge-daikin-one-hybrid/), with screenshots, setup and answers.
+
 > **Unofficial.** Not made by, affiliated with, or endorsed by Daikin. Changes you make go to your real heating and
 > cooling equipment; use at your own risk. Tested on a Daikin ONE touch with a heat pump.
 
