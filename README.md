@@ -26,7 +26,8 @@ Local API, the **Daikin cloud** for everything the Local API can't do, and **aut
 - **Automatic discovery**: thermostats are found on your network and followed if their IP address changes.
 - **One Clean Auto**: runs Daikin's One Clean when indoor particles stay high, within limits you set.
 - **System Problem alerts**: a sensor that turns on for faults, with Daikin's own descriptions on the settings page.
-- **History**: 90 days of indoor air, temperature and humidity readings on the settings page, kept on your server.
+- **History**: indoor air, temperature and humidity charts on the settings page, kept on your server for 90 days, 6 months or a year.
+- **Away and Schedule switches** (optional, off by default).
 - **Guided settings screen**; feature switches apply without a restart.
 
 ## Requirements
@@ -60,6 +61,7 @@ No Local API? The plugin can run through the Daikin cloud alone: slower, and onl
 | Outdoor weather and air quality | **Outdoor** tile (temperature, humidity, AQI), to put in any room |
 | Faults reported by the system | **System Problem** sensor (turn on its notifications in the Home app) |
 | What the system is doing | Optional read-only **Heating**, **Cooling**, **Fan Running** sensors for automations |
+| Away, schedule | Optional **Away** and **Schedule** switches (off by default; turn them on in the plugin settings) |
 | Reminders → media filter | Filter life and **Change Soon** on One Clean (the ⓘ)¹ |
 
 ¹ Apple Home has no button to reset a filter. After replacing it, use the optional **Reset Filter** switch, the Daikin app, the thermostat, or an app such as Eve.
@@ -85,6 +87,7 @@ the Home app (iPhone and Mac, iOS 26, December 2026, ONE touch thermostat). "Unt
 | Air filter life and "Change Soon" | Shown on One Clean | The ⓘ on One Clean; not shown when attached to the thermostat |
 | Filter reset | Not shown | No reset button in Apple Home; use the Reset Filter switch option, Eve or the Daikin app |
 | Reset Filter switch option | Untested | |
+| Away and Schedule switches (optional) | Untested | |
 | System Problem, Heating, Cooling, Fan Running sensors | Shown | Under Occupancy, with a person icon (Apple's icon for this sensor type) |
 | Indoor air quality | Shown | Climate status bar |
 | Model and firmware | Shown | Accessory settings |
@@ -106,7 +109,8 @@ so a short fault still reaches your phone. Faults already listed when you instal
 
 ### History and settings screen
 The plugin records indoor air (particles, chemicals), temperatures, humidity and One Clean runs about every 3 minutes,
-kept 90 days on your Homebridge server only. The settings screen shows charts, what the system was doing, and figures for a day, week, month or 3 months, and can download the readings as CSV.
+kept on your Homebridge server for 90 days (or 6 months or a year, under Advanced). It also records the humidity target,
+reported faults, Away, the schedule and local connection drops. The settings screen shows charts, what the system was doing, and figures for the last hour, the last 24 hours, a single day, a week, a month, 3 months or longer, and can download the readings as CSV.
 The settings screen also shows **Your system**: filter and service reminders, the outdoor and indoor unit models,
 the connection in use, and the network port Apple Home connects on.
 
@@ -130,17 +134,54 @@ Everything is set on the plugin's settings screen. For reference, the options in
 | `features.filter` | `true` | Filter life and Change Soon, shown on One Clean (cloud). |
 | `features.filterResetSwitch` | `false` | A Reset Filter switch next to One Clean. |
 | `features.problemAlert` | `true` | System Problem sensor (cloud). |
+| `features.awaySwitch` | `false` | Away switch (cloud). |
+| `features.scheduleSwitch` | `false` | Schedule switch (cloud). Off while a hold or Away is active; on returns to the schedule. |
+| `features.resumeAfterAway` | `false` | Turning Away off also returns to the schedule. |
 | `features.stateSensors` | `false` | Read-only Heating, Cooling and Fan Running sensors. |
 | `features.separateTiles` | `false` | Circulate Air, One Clean and Emergency Heat as separate accessories. |
 | `oneCleanAuto.*` | see above | Start level, start/stop minutes (5–240), minimum run (10–180 min), rest (0–24 h), cycles a day (1–8). |
+| `historyDays` | `90` | How long history is kept: 90, 180 or 365 days. A shorter time deletes older readings. |
+| `historyPush` | off | Send each reading to your own server: `enabled`, `url`, `key` (see below). |
+| `localPage` | off | Information-only page on your home network: `enabled`, `port` (default 8590), see below. |
 | `debug` | `false` | Extra detail in the Homebridge log. |
 
 Feature switches apply right away. Login, discovery and thermostat addresses apply after the plugin restarts.
 
+### Local page
+Optional and off by default. Turn it on in the settings and open `http://<your Homebridge address>:8590` in any browser at
+home. It shows what the system is doing now, the full History and the system details.
+
+- **Information only.** The page has no controls, accepts no input, and has no connection to the thermostat.
+- It answers only devices on your home network (private addresses), over plain http. Don't forward its port to the internet.
+- There is no login: everyone on your home network can open it.
+- The page doesn't use the Homebridge login, so it stays open when that login times out.
+- The address follows your Homebridge server. Reserve the server's IP address in your router, or use its name if your network supports it, for example `http://homebridge.local:8590`.
+- In Docker with bridge networking, also publish the port.
+
+Other programs in your home can read the same data as JSON (temperatures in °C, times in UTC):
+
+| Address | What it gives |
+|---|---|
+| `/api/now` | Each thermostat's current values. |
+| `/api/readings?days=1` | Every saved reading, about one every 3 minutes. Also `from` and `to` in milliseconds, and `thermostat` (its name). At most 31 days at a time. |
+
+### Sending history to your own server
+Optional and off by default, for people who run their own database or dashboard. Turn it on under **Advanced**. About every
+3 minutes the plugin sends a `POST` with JSON to your address, and `Authorization: Bearer <key>` if you set a key:
+
+```json
+{ "source": "homebridge-daikin-one-hybrid", "thermostat": "Main Room",
+  "readings": [{ "time": "2026-12-22T17:00:00.000Z", "indoorTemperature": 24.5, "mode": "auto", "systemState": "idle" }] }
+```
+
+Temperatures are in °C; values the system doesn't report are left out. If your server is down, up to 500 readings wait in
+memory and are sent later (they are lost if Homebridge restarts). A batch may arrive twice, so ignore times you already have.
+The test button sends `"test": true` with no readings.
+
 ## When the Daikin cloud or the internet is down
 | Keeps working (local) | Paused until it's back |
 |---|---|
-| Mode, temperatures, Circulate Air on/off, Emergency Heat, indoor temperature and humidity | One Clean (Auto waits), fan speed, humidity target, filter and air quality updates, History |
+| Mode, temperatures, Circulate Air on/off, Emergency Heat, indoor temperature and humidity | One Clean (Auto waits), fan speed, humidity target, Away and Schedule, filter and air quality updates, History |
 
 The **Outdoor** tile shows *No Response* while the cloud is down: that's the sign. Paused controls flip back if pressed.
 The thermostat itself is never marked *No Response* for a cloud problem. Without the Local API everything runs through the cloud.
@@ -189,7 +230,7 @@ Running a different model or system? Please [open an issue](https://github.com/a
 
 ## Privacy and security
 - No analytics or tracking. The plugin talks only to your thermostat and Daikin's servers (api.daikinskyport.com,
-  api.skyportcloud.com).
+  api.skyportcloud.com). If you turn on *Send history to my server*, readings also go to the address you enter; never your login.
 - Your password stays in Homebridge's config; the plugin stores only a login token, and never logs either.
 - Login token, device list and history are kept in Homebridge's storage folder, readable only by Homebridge.
 - Daikin's Local API has no password: once it's on, any device on your home network can control the thermostat.

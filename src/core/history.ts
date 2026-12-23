@@ -27,9 +27,17 @@ export interface HistoryRow {
   md?: number; // thermostat mode (0 off, 1 heat, 2 cool, 3 auto, 4 emergency heat)
   hs?: number;
   cs?: number; // heat / cool set points, °C
+  ht?: number; // humidity target, %
+  aw?: 0 | 1; // Daikin Away
+  sc?: 0 | 1 | 2; // schedule: off, following, on hold
+  fa?: string; // faults reported now, e.g. "Outdoor unit critical 180"; several joined with "; "
+  lc?: 0 | 1; // local connection held since the last row (only with a local connection set up)
 }
 
 export const HISTORY_DAYS = 90;
+export const HISTORY_CHOICES = [90, 180, 365] as const;
+/** The history length from the settings: one of the choices, 90 days when unset or not valid. */
+export const historyDays = (v: unknown): number => HISTORY_CHOICES.find((d) => d === Number(v)) ?? HISTORY_DAYS;
 const MIN_GAP_MS = 2.5 * 60_000; // about one row per cloud reading (3 min)
 const DAY = 86_400_000;
 
@@ -43,10 +51,12 @@ export class HistoryLog {
   constructor(
     private readonly file: string,
     private readonly onError: (m: string) => void,
+    public days = HISTORY_DAYS,
   ) {}
 
-  add(row: HistoryRow): void {
-    if (row.t - this.last < MIN_GAP_MS) return;
+  /** Returns whether the row was saved (false: too soon after the last one, or the disk refused). */
+  add(row: HistoryRow): boolean {
+    if (row.t - this.last < MIN_GAP_MS) return false;
     this.last = row.t;
     try {
       appendFileSync(this.file, JSON.stringify(stripUndef(row)) + '\n', { mode: 0o600 });
@@ -54,17 +64,29 @@ export class HistoryLog {
         this.lastPrune = row.t;
         this.prune(row.t);
       }
+      return true;
     } catch (e) {
       this.onError(`history: ${(e as Error).message}`);
+      return false;
     }
   }
 
-  /** Drop rows older than HISTORY_DAYS. */
+  /** Drop rows older than `days`. Rows are in time order, so only the old ones at the top are looked at. */
   prune(now: number): void {
     if (!existsSync(this.file)) return;
-    const keep = readHistory(this.file, now - HISTORY_DAYS * DAY, now + DAY);
+    const text = readFileSync(this.file, 'utf8');
+    const cutoff = now - this.days * DAY;
+    let at = 0;
+    while (at < text.length) {
+      const nl = text.indexOf('\n', at);
+      const line = text.slice(at, nl < 0 ? undefined : nl);
+      const t = Number(/^\{"t":(\d+)/.exec(line)?.[1]);
+      if (t >= cutoff) break;
+      at = nl < 0 ? text.length : nl + 1;
+    }
+    if (at === 0) return;
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, keep.map((r) => JSON.stringify(r)).join('\n') + (keep.length ? '\n' : ''), { mode: 0o600 });
+    writeFileSync(tmp, text.slice(at), { mode: 0o600 });
     renameSync(tmp, this.file);
   }
 }
@@ -162,6 +184,8 @@ export interface HourBucket {
   aqk: number;
   it?: [number, number]; // indoor min, max °C
   ot?: [number, number]; // outdoor min, max °C
+  st: { cool?: number; heat?: number }; // times cooling / heating started
+  av: Partial<Record<'it' | 'ot' | 'ih' | 'oh', [number, number]>>; // value x minutes, minutes: for averages
 }
 
 /** Recorded facts for the History page: hour totals, then stretches of each state at full resolution. */
@@ -170,10 +194,15 @@ export interface HistoryStory {
   run: [number, number, number, number | null][]; // start, end, running code (no idle), outdoor °C at start
   air: [number, number, number, string][]; // start, end, worst level (1..3), 'p' particles / 'v' chemicals / 'pv'
   set: [number, number, number | null, number | null][]; // time, mode, heat, cool °C: first reading, then each change
+  hum: [number, number][]; // time, humidity target %: first reading, then each change
+  flags: [number, number, 'fault' | 'local' | 'away', string][]; // start, end, kind, fault text ('local' = lost)
 }
 
 const GAP_MS = 20 * 60_000;
 const STEP_MS = 3 * 60_000;
+/** What a running code counts as. Backup heat taking over from the heat pump is the same heating run. */
+const kind = (run?: number): 'cool' | 'heat' | undefined =>
+  run === 1 ? 'cool' : run === 3 || run === 8 ? 'heat' : undefined;
 const toF = (c: number): number => Math.round((c * 9) / 5 + 32);
 
 /** Inside the set range, allowing 1°F like the thermostat does. Undefined when Off or not recorded. */
@@ -186,21 +215,30 @@ export function inRange(r: HistoryRow): boolean | undefined {
   return undefined;
 }
 
-export function story(rows: HistoryRow[]): HistoryStory {
-  const out: HistoryStory = { hours: [], run: [], air: [], set: [] };
+/**
+ * `before` is the reading just before the period: it tells a start from a run that was already going.
+ * Nothing is counted past `until`, the end of the period.
+ */
+export function story(rows: HistoryRow[], before?: HistoryRow, until = Infinity): HistoryStory {
+  const out: HistoryStory = { hours: [], run: [], air: [], set: [], hum: [], flags: [] };
   const hours = new Map<number, HourBucket>();
   const minmax = (p: [number, number] | undefined, v: number | undefined): [number, number] | undefined =>
     v === undefined ? p : p ? [Math.min(p[0], v), Math.max(p[1], v)] : [v, v];
   let lastSet = '';
+  let lastHum: number | undefined;
   rows.forEach((r, i) => {
     const next = rows[i + 1];
-    const end = next && next.t - r.t <= GAP_MS ? next.t : r.t + STEP_MS;
+    const end = Math.min(Math.max(until, r.t), next && next.t - r.t <= GAP_MS ? next.t : r.t + STEP_MS);
     const m = (end - r.t) / 60_000;
     const hk = Math.floor(r.t / 36e5) * 36e5;
     let b = hours.get(hk);
-    if (!b) hours.set(hk, (b = { h: hk, min: 0, run: {}, inR: 0, rk: 0, clean: 0, aqk: 0 }));
+    if (!b) hours.set(hk, (b = { h: hk, min: 0, run: {}, inR: 0, rk: 0, clean: 0, aqk: 0, st: {}, av: {} }));
     b.min += m;
     if (r.run !== undefined) b.run[r.run] = (b.run[r.run] ?? 0) + m;
+    // A start needs proof: a reading shortly before that shows it was not running.
+    const prev = rows[i - 1] ?? before;
+    const k = kind(r.run);
+    if (k && prev?.run !== undefined && r.t - prev.t <= GAP_MS && kind(prev.run) !== k) b.st[k] = (b.st[k] ?? 0) + 1;
     const ir = inRange(r);
     if (ir !== undefined) {
       b.rk += m;
@@ -213,6 +251,12 @@ export function story(rows: HistoryRow[]): HistoryStory {
     }
     b.it = minmax(b.it, r.it);
     b.ot = minmax(b.ot, r.ot);
+    for (const k of ['it', 'ot', 'ih', 'oh'] as const) {
+      const v = r[k];
+      if (v === undefined) continue;
+      const [sum, mins] = b.av[k] ?? [0, 0];
+      b.av[k] = [sum + v * m, mins + m];
+    }
     // Stretches: join a reading to the last one when it has the same value and follows without a gap.
     const join = <T extends unknown[]>(list: T[], same: (l: T) => boolean): T | undefined => {
       const l = list[list.length - 1];
@@ -236,6 +280,19 @@ export function story(rows: HistoryRow[]): HistoryStory {
       if (key !== lastSet) out.set.push([r.t, r.md, r.hs ?? null, r.cs ?? null]);
       lastSet = key;
     }
+    if (r.ht !== undefined) {
+      if (r.ht !== lastHum) out.hum.push([r.t, r.ht]);
+      lastHum = r.ht;
+    }
+    const mark = (kind: 'fault' | 'local' | 'away', text = ''): void => {
+      let l: HistoryStory['flags'][number] | undefined;
+      for (const x of out.flags) if (x[2] === kind && x[3] === text && x[1] >= r.t) l = x;
+      if (l) l[1] = end;
+      else out.flags.push([r.t, end, kind, text]);
+    };
+    for (const f of r.fa ? r.fa.split('; ') : []) mark('fault', f);
+    if (r.lc === 0) mark('local');
+    if (r.aw === 1) mark('away');
   });
   const round = (x: number): number => Math.round(x * 10) / 10;
   out.hours = [...hours.values()].map((b) => ({
@@ -246,6 +303,7 @@ export function story(rows: HistoryRow[]): HistoryStory {
     clean: round(b.clean),
     aqk: round(b.aqk),
     run: Object.fromEntries(Object.entries(b.run).map(([k, v]) => [k, round(v)])),
+    av: Object.fromEntries(Object.entries(b.av).map(([k, [sum, mins]]) => [k, [round(sum), round(mins)]])),
   }));
   return out;
 }

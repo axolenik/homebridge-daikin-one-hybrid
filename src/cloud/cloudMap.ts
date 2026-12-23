@@ -14,6 +14,7 @@ import {
   FilterStatus,
   HumidityTarget,
   Mode,
+  ScheduleState,
   ServiceStatus,
 } from '../core/types.js';
 
@@ -252,6 +253,24 @@ export function systemInfo(d: Json): SystemInfo | undefined {
   return units.length || faults.length || s.heatPumpHeatDemand !== undefined ? s : undefined;
 }
 
+/** "Following" only when nothing overrides it: no hold and no Away (the same test as homebridge-daikin-oneplus). */
+export function scheduleState(d: Json): ScheduleState | undefined {
+  const on = bool(d.schedEnabled);
+  if (on === undefined) return undefined;
+  if (!on) return 'off';
+  return (cleanNumber(d.schedOverride, 0, 254) ?? 0) === 0 && !awayActive(d) ? 'following' : 'hold';
+}
+
+/** Leaving Away. With `resume`, the hold is cleared too: otherwise the thermostat stays on it, not on the schedule. */
+export const awayPatch = (on: boolean, resume: boolean): Json =>
+  on
+    ? { geofencingAway: true }
+    : { geofencingAway: false, ...(resume ? { schedOverride: 0, schedEnabled: true } : {}) };
+
+/** Schedule on: follow it now (ends Away and any hold). Off: the thermostat keeps to its manual temperatures. */
+export const schedulePatch = (on: boolean): Json =>
+  on ? { geofencingAway: false, schedOverride: 0, schedEnabled: true } : { schedEnabled: false };
+
 export function cloudToExtras(d: Json): CloudExtras {
   return {
     outdoorTemp: t(d.tempOutdoor),
@@ -263,6 +282,8 @@ export function cloudToExtras(d: Json): CloudExtras {
     equipment: equipment(d),
     humidity: humidity(d),
     oneCleanActive: bool(d.oneCleanFanActive),
+    away: bool(d.geofencingAway),
+    schedule: scheduleState(d),
     fanSpeed: cleanNumber(d.fanCirculateSpeed, 0, 2),
     emergencyHeatAvailable: bool(d.modeEmHeatAvailable),
     system: systemInfo(d),

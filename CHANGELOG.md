@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.0 (2026-12-23)
+- New, off by default: **Local page**. Your system and its history on a page of its own, in any browser on your home
+  network. Information only: it has no controls and cannot reach the thermostat. On a computer screen everything
+  important fits one window; System details open when you want them.
+- The same page answers two read-only addresses for other programs in your home: `/api/now` and `/api/readings`.
+- History opens with the **last 24 hours** instead of the calendar day, compared with the 24 hours before. The arrows
+  still go to single days, midnight to midnight.
+- History has a **1 hour** view, compared with the hour before. The arrows go hour by hour.
+- Fixed: Refresh in History now also loads the newest readings.
+
+## 0.3.0 (released as part of 0.4.0)
+- New, off by default: **Away switch** and **Schedule switch** (Daikin cloud), and an option to return to the
+  schedule when Away is turned off.
+- History also records the humidity target, reported faults, Away, the schedule, and whether the local connection dropped.
+- Keep history for 90 days (default), 6 months or 1 year. Longer history adds a month-by-month view.
+- New, off by default: send a copy of each reading to your own server, with a test button.
+- History redesigned:
+  - Four tiles at the top (inside, cooling, heating, clean air), then one chart for the whole day: temperature and humidity,
+    inside and outside, each with its average, then a row each for cooling, heating, dehumidifying, fan, particles, chemicals and
+    One Clean, with the total time. Everything is in one panel.
+    The inside temperature line shows when the system was running.
+  - How many times cooling and heating started, and each day compared with the day before (today up to the same
+    time; only when both days were recorded for about the same length of time).
+  - The day view runs from midnight to midnight, with arrows to go to earlier days.
+  - Week, month and longer: one line per day, week or month, with cooling and heating in separate columns.
+  - "What happened" lists the newest first, can be filtered, and gives the reason in plain words.
+- The settings page has a cleaner look, in light and dark.
+
 ## 0.2.3 (2026-12-22)
 - Settings form: required fields are now declared the standard JSON Schema way, as Homebridge's plugin checks expect.
   Your settings and how the plugin works stay the same.
