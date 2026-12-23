@@ -7,12 +7,14 @@
   "footerDisplay": "Tip: for instant control that also works without internet, update the thermostat's software, then turn on Settings \u2192 Wi-Fi \u2192 Local API \u2192 On.",
   "schema": {
     "type": "object",
+    "required": [
+      "name"
+    ],
     "properties": {
       "name": {
         "title": "Name",
         "type": "string",
-        "default": "Daikin ONE Hybrid",
-        "required": true
+        "default": "Daikin ONE Hybrid"
       },
       "email": {
         "title": "Daikin account email",
@@ -42,8 +44,7 @@
           "properties": {
             "host": {
               "title": "IP address or hostname",
-              "type": "string",
-              "required": true
+              "type": "string"
             },
             "port": {
               "title": "Port",
@@ -56,7 +57,10 @@
               "title": "Name in the Daikin app (if different)",
               "type": "string"
             }
-          }
+          },
+          "required": [
+            "host"
+          ]
         }
       },
       "localPollSeconds": {

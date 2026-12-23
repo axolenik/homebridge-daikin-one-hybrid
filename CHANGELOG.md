@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 (2026-12-22)
+- Settings form: required fields are now declared the standard JSON Schema way, as Homebridge's plugin checks expect.
+  Your settings and how the plugin works stay the same.
+
 ## 0.2.2 (2026-12-22)
 - History page redesigned:
   - A one-sentence summary of the period at the top, then four cards: time in your set range (within 1°),
