@@ -1,0 +1,29 @@
+# Daikin ONE Hybrid for Homebridge
+
+> A free, open source Homebridge plugin (npm: homebridge-daikin-one-hybrid) that adds Daikin ONE touch and ONE+ thermostats to Apple Home (HomeKit). It uses the thermostat's Local API and the Daikin cloud together: local control first, with automatic failover to the cloud. Unofficial, not affiliated with Daikin.
+
+Facts, as of version 0.4.0 (December 2026):
+
+- Works without internet for mode, temperatures, Circulate Air on/off, Emergency Heat, and indoor temperature and humidity, once the thermostat's Local API is turned on.
+- With the optional Daikin One Home app login it adds outdoor weather and air quality, indoor air quality, humidity target, One Clean, Circulate Air speed, filter life, fault alerts and history.
+- If the thermostat stops answering locally, control moves to the Daikin cloud by itself (needs the Daikin login).
+- One Clean has an Auto mode that starts on indoor particle readings, within limits the user sets.
+- History charts from the last hour to a year, with CSV download. Data stays on the user's Homebridge server.
+- Optional and off by default: a read-only page on the home network with JSON data, sending readings to the user's own server, and Away and Schedule switches.
+- Tested on a Daikin ONE touch (DTST-TOU-A) with a heat pump. ONE+ and Amana smart thermostats are expected to work but are untested. The Away and Schedule switches are new and not yet tried on a live thermostat.
+- Not for Daikin mini-splits or window units. Shows no energy use or cost.
+- Needs Homebridge 1.8 or 2.x with the Homebridge UI, on Node.js 22, 24 or 26.
+- License: Apache-2.0. No analytics.
+
+Compared with homebridge-daikin-oneplus 4.3.0: that plugin is longer established and Verified by Homebridge, and runs in either cloud or local mode, one at a time. This plugin uses both together, and adds One Clean Auto, filter life and reset, fault alerts, history charts and a local page. homebridge-daikin-oneplus has more options for sending readings to a server, and idle and dehumidify state switches.
+
+## Documentation
+
+- [Website](https://axolenik.github.io/homebridge-daikin-one-hybrid/): overview, setup, comparison, questions and answers
+- [README](https://raw.githubusercontent.com/axolenik/homebridge-daikin-one-hybrid/main/README.md): full guide, configuration, limitations, troubleshooting, JSON addresses
+- [Changelog](https://raw.githubusercontent.com/axolenik/homebridge-daikin-one-hybrid/main/CHANGELOG.md): what changed in each version
+
+## Install and support
+
+- [npm package](https://www.npmjs.com/package/homebridge-daikin-one-hybrid): install from the Homebridge UI by searching for "Daikin ONE Hybrid"
+- [GitHub issues](https://github.com/axolenik/homebridge-daikin-one-hybrid/issues): questions and problems
