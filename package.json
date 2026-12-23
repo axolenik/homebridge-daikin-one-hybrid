@@ -1,7 +1,7 @@
 {
   "name": "homebridge-daikin-one-hybrid",
   "displayName": "Daikin ONE Hybrid",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Unofficial Homebridge plugin for Daikin ONE touch and ONE+ thermostats: fast Local API control, Daikin cloud extras and automatic failover.",
   "author": "axolenik",
   "homepage": "https://github.com/axolenik/homebridge-daikin-one-hybrid#readme",

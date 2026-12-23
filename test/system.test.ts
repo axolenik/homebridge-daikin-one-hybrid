@@ -413,3 +413,22 @@ test('while on the cloud, the Local API is rechecked every 10 s', () => {
   assert.equal(localRetryDue(true, 0, 5_000), false);
   assert.equal(localRetryDue(false, 0, 1), true); // normal: every check
 });
+
+import { readFileSync } from 'node:fs';
+test('settings schema: "required" is always a list of existing fields', () => {
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    const o = node as Record<string, unknown>;
+    if (o.type === 'object' && 'required' in o) {
+      assert.ok(Array.isArray(o.required));
+      for (const k of o.required) assert.ok(k in (o.properties as object), `unknown required field ${k}`);
+    } else if (typeof o.type === 'string') {
+      assert.ok(!('required' in o), `"required" on a single field: ${String(o.title)}`);
+    }
+    Object.values(o).forEach(walk);
+  };
+  const { schema } = JSON.parse(readFileSync('config.schema.json', 'utf8'));
+  assert.deepEqual(schema.required, ['name']);
+  assert.deepEqual(schema.properties.devices.items.required, ['host']);
+  walk(schema);
+});
