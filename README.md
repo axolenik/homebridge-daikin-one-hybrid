@@ -59,7 +59,7 @@ There are three Homebridge plugins for Daikin ONE thermostats. As of December 20
 
 ## Compared with homebridge-daikin-oneplus
 [homebridge-daikin-oneplus](https://github.com/jeffschubert/homebridge-daikin-oneplus) is the longer-established plugin for
-these thermostats and is Verified by Homebridge. This compares its version 4.3.0 with this plugin's 0.4.2, from its README and
+these thermostats and is Verified by Homebridge. This compares its version 4.3.0 with this plugin's 0.4.3, from its README and
 published code (December 2026).
 
 | | Daikin ONE Hybrid | homebridge-daikin-oneplus |
