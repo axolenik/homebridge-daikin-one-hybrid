@@ -2,7 +2,7 @@
 
 > A free, open source Homebridge plugin (npm: homebridge-daikin-one-hybrid) that adds Daikin ONE touch and ONE+ smart thermostats to Apple HomeKit (the Home app and Siri). Daikin ONE thermostats have no official HomeKit support. It uses the thermostat's Local API and the Daikin cloud together: local control first, with automatic failover to the cloud. Unofficial, not affiliated with Daikin.
 
-Facts, as of version 0.4.1 (December 2026):
+Facts, as of version 0.4.2 (December 2026):
 
 - Works without internet for mode, temperatures, Circulate Air on/off, Emergency Heat, and indoor temperature and humidity, once the thermostat's Local API is turned on.
 - With the optional Daikin One Home app login it adds outdoor weather and air quality, indoor air quality, humidity target, One Clean, Circulate Air speed, filter life, fault alerts and history.
@@ -22,7 +22,7 @@ Facts, as of version 0.4.1 (December 2026):
 
 Three Homebridge plugins exist for Daikin ONE thermostats.
 
-- homebridge-daikin-one-hybrid 0.4.1 (this one): the only one that uses the Local API and the Daikin cloud at the same time, with automatic failover. Adds One Clean Auto, filter life and reset, fault alerts, history charts, airflow, power and energy (marked "Not verified") and an optional local page. Not yet verified by Homebridge (review requested).
+- homebridge-daikin-one-hybrid 0.4.2 (this one): the only one that uses the Local API and the Daikin cloud at the same time, with automatic failover. Adds One Clean Auto, filter life and reset, fault alerts, history charts, airflow, power and energy (marked "Not verified") and an optional local page. Not yet verified by Homebridge (review requested).
 - homebridge-daikin-oneplus 4.3.0: longer established and Verified by Homebridge. Runs in cloud mode or local mode, one at a time. Has more options for sending readings to a server, and idle and dehumidify state switches.
 - homebridge-daikin-one-local 0.1.8: local network only, no Daikin account. A basic thermostat with temperature and humidity. One thermostat, address entered by hand, no air quality, fan, Away or schedule.
 
