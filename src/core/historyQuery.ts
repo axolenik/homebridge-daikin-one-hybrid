@@ -66,6 +66,14 @@ export function periodOf(p: Period = {}, now = Date.now()): [number, number] {
  * Recorded history per thermostat, for the History page. Readings (thinned to about 600) only for periods up to two
  * days; longer periods use the hour totals and stretches in `story`, which are built from every reading.
  */
+/** The page gets what it shows: the values kept only for later checks stay on the server. */
+export const UNSHOWN_KEYS = ['ri', 'rf', 'rt', 'rd', 'rq'] as const;
+function shown(r: HistoryRow): HistoryRow {
+  const o = { ...r };
+  for (const k of UNSHOWN_KEYS) delete o[k];
+  return o;
+}
+
 export function historyFor(dir: string, p: Period = {}): HistoryAnswer[] {
   const [from, to] = periodOf(p);
   return Object.entries(thermostats(dir)).map(([uuid, s]) => {
@@ -93,7 +101,7 @@ export function historyFor(dir: string, p: Period = {}): HistoryAnswer[] {
       summary: summarise(rows),
       story: sto,
       report: reportFor(dir, uuid, from, to),
-      rows: to - from <= 2 * DAY ? rows.filter((_, i) => i % step === 0) : [],
+      rows: to - from <= 2 * DAY ? rows.filter((_, i) => i % step === 0).map(shown) : [],
     };
   });
 }

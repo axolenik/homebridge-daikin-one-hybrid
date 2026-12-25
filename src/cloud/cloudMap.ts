@@ -7,6 +7,7 @@ import {
   FaultRecord,
   SystemInfo,
   SystemUnit,
+  UnshownValues,
   ControlRequest,
   CoreState,
   EquipmentHealth,
@@ -309,6 +310,19 @@ export function systemInfo(d: Json): SystemInfo | undefined {
   return units.length || faults.length || s.heatPumpHeatDemand !== undefined ? s : undefined;
 }
 
+/** One byte each in Daikin's data, where 255 means "not reported". Kept as sent: no scale is applied. */
+function unshown(d: Json): UnshownValues | undefined {
+  const raw = (v: unknown) => cleanNumber(v, 0, 254);
+  const u: UnshownValues = {
+    inverterCurrent: raw(d.ctInverterCurrent),
+    outdoorFanCurrent: raw(d.ctODFanMotorCurrent),
+    outdoorFanTarget: raw(d.ctTargetODFanRPM),
+    outdoorFanDemand: raw(d.ctOutdoorFanRequestedDemandPercentage),
+    outdoorFrequency: raw(d.ctOutdoorFrequencyInPercent),
+  };
+  return Object.values(u).some((v) => v !== undefined) ? u : undefined;
+}
+
 const times = (v: number | undefined, by: number): number | undefined =>
   v === undefined ? undefined : Math.round(v * by * 10) / 10;
 
@@ -367,6 +381,7 @@ export function cloudToExtras(d: Json): CloudExtras {
     equipment: equipment(d),
     humidity: humidity(d),
     oneCleanActive: bool(d.oneCleanFanActive),
+    unshown: unshown(d),
     away: bool(d.geofencingAway),
     schedule: scheduleState(d),
     fanSpeed: cleanNumber(d.fanCirculateSpeed, 0, 2),
