@@ -9,6 +9,7 @@
 Control a **Daikin ONE touch or ONE+** smart thermostat in **Apple Home (HomeKit)** with the Home app, Siri and automations.
 Fast **local** control through the thermostat's Local API, the **Daikin cloud** for everything the Local API can't do, and
 **automatic failover** between the two.
+Daikin ONE thermostats have no official Apple HomeKit support; this plugin adds it through Homebridge.
 
 **Website:** [axolenik.github.io/homebridge-daikin-one-hybrid](https://axolenik.github.io/homebridge-daikin-one-hybrid/), with screenshots, setup and answers.
 
@@ -41,6 +42,20 @@ Fast **local** control through the thermostat's Local API, the **Daikin cloud** 
 - **Filter life and Change Soon** in Apple Home, with an optional Reset Filter switch.
 - **Sensors for automations** (optional): Heating, Cooling and Fan Running.
 - **Guided settings screen**; feature switches apply without a restart.
+
+## Which Daikin ONE plugin should I choose?
+There are three Homebridge plugins for Daikin ONE thermostats. As of December 2026:
+
+- Choose **Daikin ONE Hybrid** (this plugin) if you want control that keeps working when the internet is down, and also
+  want the things only the Daikin cloud has: air quality, One Clean, filter life, fault alerts and history. It is the only
+  one of the three that uses the local connection and the Daikin cloud at the same time, and it switches to the cloud by
+  itself if the thermostat stops answering locally.
+- Choose [homebridge-daikin-oneplus](https://github.com/jeffschubert/homebridge-daikin-oneplus) if you want the
+  longest-established plugin, already verified by Homebridge. It runs in cloud mode or local mode, one at a time. It has
+  idle and dehumidify switches and more formats for sending readings to a server.
+- Choose [homebridge-daikin-one-local](https://github.com/weijianw/homebridge-daikin-one-local) (0.1.8) if you want the
+  smallest setup: a basic thermostat on your home network with no Daikin account. It handles one thermostat, you type its
+  address by hand, and it has no air quality, fan, Away or schedule.
 
 ## Compared with homebridge-daikin-oneplus
 [homebridge-daikin-oneplus](https://github.com/jeffschubert/homebridge-daikin-oneplus) is the longer-established plugin for
