@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 (2026-12-25)
+- No change in how the plugin works. This is the first version published to npm automatically from the GitHub release
+  (npm trusted publishing: built and tested on GitHub, no stored token).
+
 ## 0.4.2 (2026-12-25)
 - History also keeps five outdoor unit values exactly as Daikin sends them: inverter current, outdoor fan current, fan
   target, fan demand and frequency. They are for checking Daikin's power figures later. They stay in the history file on
