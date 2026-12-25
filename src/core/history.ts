@@ -31,7 +31,27 @@ export interface HistoryRow {
   aw?: 0 | 1; // Daikin Away
   sc?: 0 | 1 | 2; // schedule: off, following, on hold
   fa?: string; // faults reported now, e.g. "Outdoor unit critical 180"; several joined with "; "
+  af?: number;
+  ar?: number; // airflow now / requested by the outdoor unit, CFM
+  cr?: number; // compressor speed, turns per second
+  os?: string; // what the outdoor unit says it is doing
+  pw?: number;
+  pi?: number; // power now, W: outdoor unit, indoor unit
+  ap?: number; // airflow as % of requested: worked out when read (airflowShares), never saved
   lc?: 0 | 1; // local connection held since the last row (only with a local connection set up)
+  cc?: 0 | 1; // Daikin cloud answered since the last row; 0 rows hold only what the thermostat itself says
+  // The units' own readings, saved to learn what is usual for this system. Temperatures °C.
+  ca?: number; // compressor current, A
+  fr?: number; // outdoor fan, rpm
+  dt?: number; // discharge
+  ct?: number; // outdoor coil
+  ol?: number; // outdoor liquid line
+  xs?: number; // outdoor suction line
+  xp?: number; // outdoor suction pressure, PSI
+  nl?: number; // indoor liquid line
+  ns?: number; // indoor suction line
+  np?: number; // indoor refrigerant pressure, PSI
+  sh?: number; // superheat, °F
 }
 
 export const HISTORY_DAYS = 90;
@@ -44,13 +64,51 @@ const DAY = 86_400_000;
 export const historyFile = (storageDir: string, uuid: string): string =>
   join(storageDir, `daikin-one-hybrid-history-${uuid}.jsonl`);
 
+const AIR_GAP_MS = 10 * 60_000;
+/** Daikin renews the requested airflow only every 6 to 7 minutes, so "low" must last longer than that. */
+const LOW_STEADY_MS = 8 * 60_000;
+/** Any percentage: a reading shortly after a change can still pair an old number with a new one. */
+const STEADY_MS = 2 * 60_000;
+const RECENT = 6; // rows kept to judge the airflow now: longer than LOW_STEADY_MS
+const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.05 * Math.max(a, b);
+
+/**
+ * Airflow as a percentage of what the outdoor unit asked for, per reading. Daikin updates the two numbers at different
+ * moments, so while the system starts, stops or changes speed they don't belong together. A percentage is given only
+ * when the compressor runs and both numbers match the reading before; for a low one, all readings of LOW_STEADY_MS.
+ */
+export function airflowShares(rows: HistoryRow[]): (number | undefined)[] {
+  let since = 0; // when the two numbers last changed
+  let prev: HistoryRow | undefined;
+  return rows.map((r) => {
+    const on = !!r.af && !!r.ar && r.cr !== 0 && (r.run === undefined || [1, 2, 3, 8].includes(r.run));
+    if (!on) {
+      prev = undefined;
+      return undefined;
+    }
+    const joined = prev && r.t - prev.t <= AIR_GAP_MS && near(prev.af!, r.af!) && near(prev.ar!, r.ar!);
+    if (!joined) since = r.t;
+    prev = r;
+    const p = Math.round((100 * r.af!) / r.ar!);
+    return p > 110 || !joined || r.t - since < (airflowLevel(p) ? LOW_STEADY_MS : STEADY_MS) ? undefined : p;
+  });
+}
+
+/**
+ * 0 normal, 1 low, 2 very low: the airflow grades I, II and III of ANSI/RESNET/ACCA 310-2020, table "Grade Designations
+ * for Blower Fan Volumetric Airflow" (less than 15%, 15 to 25%, 25% or more below design). Daikin publishes no
+ * percentage of its own, only its low-airflow faults.
+ */
+export const airflowLevel = (pct: number): 0 | 1 | 2 => (pct > 85 ? 0 : pct > 75 ? 1 : 2);
+
 /** Append-only JSON-lines file per thermostat on the Homebridge server. Nothing leaves the machine. */
 export class HistoryLog {
   private last = 0;
   private lastPrune = 0;
+  private recent: HistoryRow[] = [];
   constructor(
     private readonly file: string,
-    private readonly onError: (m: string) => void,
+    private readonly onError: (m: string) => void = () => {},
     public days = HISTORY_DAYS,
   ) {}
 
@@ -58,6 +116,7 @@ export class HistoryLog {
   add(row: HistoryRow): boolean {
     if (row.t - this.last < MIN_GAP_MS) return false;
     this.last = row.t;
+    this.recent = [...this.recent.slice(1 - RECENT), row];
     try {
       appendFileSync(this.file, JSON.stringify(stripUndef(row)) + '\n', { mode: 0o600 });
       if (row.t - this.lastPrune > DAY) {
@@ -69,6 +128,11 @@ export class HistoryLog {
       this.onError(`history: ${(e as Error).message}`);
       return false;
     }
+  }
+
+  /** Airflow as % of requested for the values shown now; undefined while off or changing speed. */
+  airflowPctAt(now: HistoryRow): number | undefined {
+    return airflowShares([...this.recent.filter((r) => r.t < now.t), now]).at(-1);
   }
 
   /** Drop rows older than `days`. Rows are in time order, so only the old ones at the top are looked at. */
@@ -184,6 +248,9 @@ export interface HourBucket {
   aqk: number;
   it?: [number, number]; // indoor min, max °C
   ot?: [number, number]; // outdoor min, max °C
+  af?: [number, number]; // airflow % x minutes, minutes with steady airflow
+  en?: [number, number, number]; // energy, Wh: outdoor unit, indoor unit; and the minutes it was counted over
+  ek?: Record<number, number>; // the same energy per Daikin running code, Wh
   st: { cool?: number; heat?: number }; // times cooling / heating started
   av: Partial<Record<'it' | 'ot' | 'ih' | 'oh', [number, number]>>; // value x minutes, minutes: for averages
 }
@@ -195,7 +262,8 @@ export interface HistoryStory {
   air: [number, number, number, string][]; // start, end, worst level (1..3), 'p' particles / 'v' chemicals / 'pv'
   set: [number, number, number | null, number | null][]; // time, mode, heat, cool °C: first reading, then each change
   hum: [number, number][]; // time, humidity target %: first reading, then each change
-  flags: [number, number, 'fault' | 'local' | 'away', string][]; // start, end, kind, fault text ('local' = lost)
+  low: [number, number, number, number][]; // airflow low against requested: start, end, worst level (1..2), lowest %
+  flags: [number, number, 'fault' | 'local' | 'cloud' | 'away', string][]; // start, end, kind, fault text ('local', 'cloud' = lost)
 }
 
 const GAP_MS = 20 * 60_000;
@@ -220,7 +288,7 @@ export function inRange(r: HistoryRow): boolean | undefined {
  * Nothing is counted past `until`, the end of the period.
  */
 export function story(rows: HistoryRow[], before?: HistoryRow, until = Infinity): HistoryStory {
-  const out: HistoryStory = { hours: [], run: [], air: [], set: [], hum: [], flags: [] };
+  const out: HistoryStory = { hours: [], run: [], air: [], set: [], hum: [], low: [], flags: [] };
   const hours = new Map<number, HourBucket>();
   const minmax = (p: [number, number] | undefined, v: number | undefined): [number, number] | undefined =>
     v === undefined ? p : p ? [Math.min(p[0], v), Math.max(p[1], v)] : [v, v];
@@ -230,6 +298,18 @@ export function story(rows: HistoryRow[], before?: HistoryRow, until = Infinity)
     const next = rows[i + 1];
     const end = Math.min(Math.max(until, r.t), next && next.t - r.t <= GAP_MS ? next.t : r.t + STEP_MS);
     const m = (end - r.t) / 60_000;
+    const mark = (kind: HistoryStory['flags'][number][2], text = ''): void => {
+      let l: HistoryStory['flags'][number] | undefined;
+      for (const x of out.flags) if (x[2] === kind && x[3] === text && x[1] >= r.t) l = x;
+      if (l) l[1] = end;
+      else out.flags.push([r.t, end, kind, text]);
+    };
+    const lost = (): void => {
+      if (r.lc === 0) mark('local');
+      if (r.cc === 0) mark('cloud');
+    };
+    // Nothing could be read: the row only says that both connections were lost.
+    if (r.cc === 0 && r.it === undefined && r.run === undefined) return lost();
     const hk = Math.floor(r.t / 36e5) * 36e5;
     let b = hours.get(hk);
     if (!b) hours.set(hk, (b = { h: hk, min: 0, run: {}, inR: 0, rk: 0, clean: 0, aqk: 0, st: {}, av: {} }));
@@ -248,6 +328,14 @@ export function story(rows: HistoryRow[], before?: HistoryRow, until = Infinity)
     if (air >= 0) {
       b.aqk += m;
       if (air === 0) b.clean += m;
+    }
+    if (r.pw !== undefined) {
+      const o = (r.pw * m) / 60;
+      const n = ((r.pi ?? 0) * m) / 60;
+      const [a, c, mins] = b.en ?? [0, 0, 0];
+      b.en = [a + o, c + n, mins + m];
+      const code = r.run ?? 5;
+      b.ek = { ...b.ek, [code]: (b.ek?.[code] ?? 0) + o + n };
     }
     b.it = minmax(b.it, r.it);
     b.ot = minmax(b.ot, r.ot);
@@ -275,6 +363,17 @@ export function story(rows: HistoryRow[], before?: HistoryRow, until = Infinity)
         if (!l[3].includes(which)) l[3] = [...new Set(l[3] + which)].sort().join('');
       } else out.air.push([r.t, end, air, which]);
     }
+    if (r.ap !== undefined) {
+      const [sum, mins] = b.af ?? [0, 0];
+      b.af = [sum + r.ap * m, mins + m];
+      const lvl = airflowLevel(r.ap);
+      const l = lvl ? join(out.low, () => true) : undefined;
+      if (l) {
+        l[1] = end;
+        l[2] = Math.max(l[2], lvl);
+        l[3] = Math.min(l[3], r.ap);
+      } else if (lvl) out.low.push([r.t, end, lvl, r.ap]);
+    }
     if (r.md !== undefined) {
       const key = `${r.md}|${r.hs === undefined ? '' : toF(r.hs)}|${r.cs === undefined ? '' : toF(r.cs)}`;
       if (key !== lastSet) out.set.push([r.t, r.md, r.hs ?? null, r.cs ?? null]);
@@ -284,14 +383,8 @@ export function story(rows: HistoryRow[], before?: HistoryRow, until = Infinity)
       if (r.ht !== lastHum) out.hum.push([r.t, r.ht]);
       lastHum = r.ht;
     }
-    const mark = (kind: 'fault' | 'local' | 'away', text = ''): void => {
-      let l: HistoryStory['flags'][number] | undefined;
-      for (const x of out.flags) if (x[2] === kind && x[3] === text && x[1] >= r.t) l = x;
-      if (l) l[1] = end;
-      else out.flags.push([r.t, end, kind, text]);
-    };
     for (const f of r.fa ? r.fa.split('; ') : []) mark('fault', f);
-    if (r.lc === 0) mark('local');
+    lost();
     if (r.aw === 1) mark('away');
   });
   const round = (x: number): number => Math.round(x * 10) / 10;
@@ -302,6 +395,9 @@ export function story(rows: HistoryRow[], before?: HistoryRow, until = Infinity)
     rk: round(b.rk),
     clean: round(b.clean),
     aqk: round(b.aqk),
+    af: b.af && [round(b.af[0]), round(b.af[1])],
+    en: b.en && [round(b.en[0]), round(b.en[1]), round(b.en[2])],
+    ek: b.ek && Object.fromEntries(Object.entries(b.ek).map(([k, v]) => [k, round(v)])),
     run: Object.fromEntries(Object.entries(b.run).map(([k, v]) => [k, round(v)])),
     av: Object.fromEntries(Object.entries(b.av).map(([k, [sum, mins]]) => [k, [round(sum), round(mins)]])),
   }));

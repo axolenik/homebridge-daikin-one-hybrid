@@ -206,6 +206,13 @@
             "minimum": 10,
             "maximum": 180
           },
+          "maxRunMinutes": {
+            "title": "Run at most (minutes; 180 is Daikin's own limit)",
+            "type": "integer",
+            "default": 60,
+            "minimum": 30,
+            "maximum": 180
+          },
           "restHours": {
             "title": "Rest between cycles (hours)",
             "type": "number",

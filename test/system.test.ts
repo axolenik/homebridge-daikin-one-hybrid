@@ -129,6 +129,30 @@ test('Auto: minimum run time holds even if clean', () => {
   const manual: AutoCleanState = { armed: true, starts: 0 };
   assert.deepEqual(feed(manual, [0, 30, 60], 0, true), ['none', 'none', 'none']);
 });
+test('Auto: stops after the maximum run even if particles stay bad', () => {
+  const st: AutoCleanState = { armed: true, starts: 0 };
+  markAutoStarted(st, T0);
+  assert.deepEqual(feed(st, [0, 30, 59], 1, true), ['none', 'none', 'none']);
+  assert.deepEqual(feed(st, [60], 1, true), ['stop']);
+  // rest counts from the stop
+  feed(st, [63], 1, false);
+  assert.deepEqual(feed(st, [90, 240], 1, false), ['none', 'none']);
+  assert.deepEqual(feed(st, [244], 1, false), ['start']);
+  // a run started by hand is left alone
+  const manual: AutoCleanState = { armed: true, starts: 0 };
+  assert.deepEqual(feed(manual, [0, 61, 170], 1, true), ['none', 'none', 'none']);
+  // 180 means Daikin's own limit: no stop of ours
+  const off: AutoCleanState = { armed: true, starts: 0 };
+  markAutoStarted(off, T0);
+  const cfg = settingsFrom({ maxRunMinutes: 180 });
+  assert.equal(autoCleanStep(off, { now: T0 + 170 * MIN, particlesLevel: 1, running: true }, cfg).do, 'none');
+  // never shorter than the minimum run
+  const both: AutoCleanState = { armed: true, starts: 0 };
+  markAutoStarted(both, T0);
+  const c2 = settingsFrom({ minRunMinutes: 60, maxRunMinutes: 30 });
+  assert.equal(autoCleanStep(both, { now: T0 + 40 * MIN, particlesLevel: 1, running: true }, c2).do, 'none');
+  assert.equal(autoCleanStep(both, { now: T0 + 60 * MIN, particlesLevel: 1, running: true }, c2).do, 'stop');
+});
 test('Auto: rests 3 hours after a cycle and caps at 3 a day; off does nothing', () => {
   const st: AutoCleanState = { armed: true, starts: 0 };
   markAutoStarted(st, T0);
@@ -264,7 +288,7 @@ test('system info: units, demand, outdoor unit sensor, quiet mode, faults', () =
   assert.equal(y.heatPumpCoolDemand, 0);
   assert.equal(y.indoorFanDemand, undefined); // 255 = not reported
   assert.equal(y.outdoorUnitTemp, 16.7); // 62.1 °F
-  assert.equal(y.quietActive, true);
+  assert.deepEqual([y.quietEnabled, y.quietActive], [false, false]);
   assert.deepEqual(y.quietSchedules, [
     { name: 'night time', enabled: true },
     { name: 'day time', enabled: true },

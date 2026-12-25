@@ -1,10 +1,10 @@
 {
   "name": "homebridge-daikin-one-hybrid",
   "displayName": "Daikin ONE Hybrid",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Control Daikin ONE touch and ONE+ thermostats in Apple Home (HomeKit): local control, Daikin cloud extras, automatic failover, air quality and history. Unofficial.",
   "author": "axolenik",
-  "homepage": "https://github.com/axolenik/homebridge-daikin-one-hybrid#readme",
+  "homepage": "https://axolenik.github.io/homebridge-daikin-one-hybrid/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/axolenik/homebridge-daikin-one-hybrid.git"

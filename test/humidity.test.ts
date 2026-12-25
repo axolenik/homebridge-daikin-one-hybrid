@@ -14,14 +14,14 @@ test('no change to the lower end when the gap is already wide enough', () => {
   assert.deepEqual(humidityPatch('dehumSP', 65, { humSP: 50, humDeltaMin: 10 }), { dehumSP: 65 });
 });
 
-test("values snap to 5 % steps inside the Daikin app's limits (dehumidify 30–75 %, humidify 25–70 %)", () => {
+test("values snap to 5 % steps inside the Daikin app's limits (25–75 % for both ends, minus the gap)", () => {
   assert.equal(humidityPatch('dehumSP', 62, live).dehumSP, 60);
   assert.equal(humidityPatch('dehumSP', 63, live).dehumSP, 65);
   assert.equal(humidityPatch('dehumSP', 75, live).dehumSP, 75);
   assert.equal(humidityPatch('dehumSP', 92, live).dehumSP, 75);
-  assert.equal(humidityPatch('dehumSP', 5, live).dehumSP, 30);
+  assert.equal(humidityPatch('dehumSP', 5, live).dehumSP, 35);
   assert.equal(humidityPatch('humSP', 5, { dehumSP: 60 }).humSP, 25);
-  assert.equal(humidityPatch('humSP', 90, { dehumSP: 80 }).humSP, 70);
+  assert.equal(humidityPatch('humSP', 90, { dehumSP: 80 }).humSP, 65);
 });
 
 test('a 5 % gap (as now set on the thermostat) is respected', () => {

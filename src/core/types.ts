@@ -52,13 +52,13 @@ export interface CoreState {
 
 /**
  * Daikin air quality. Checked against the Daikin app:
- * - Indoor `level`: 1 = green (fine), 2 = orange "action recommended". Indoor particle/VOC *values* are
+ * - Indoor `level`: 0 = good, 1 = acceptable, 2 and up = "action recommended". Indoor particle/VOC *values* are
  *   Daikin's own relative index (the monitor learns a 7-day baseline), not µg/m³, so they are not exposed.
  * - Outdoor `aqi` is the standard US AQI (app: "moderate · AQI 53"); outdoor PM2.5 and ozone are real
  *   internet air-quality data.
  */
 export interface AirQuality {
-  level?: number; // Daikin enum, 0..3
+  level?: number; // Daikin enum, 0..3 indoors, 0..5 outdoors
   /** Indoor only: Daikin's particle and chemical (VOC) levels (0..3) and relative values. */
   particlesLevel?: number;
   particles?: number;
@@ -123,6 +123,24 @@ export interface FaultRecord {
   info?: FaultInfo;
 }
 
+/** Readings of the units themselves, as Daikin's own app labels them. Temperatures °C. */
+export interface EquipmentHealth {
+  compressorAmps?: number;
+  compressorHours?: number;
+  outdoorFanRpm?: number;
+  dischargeTemp?: number;
+  outdoorCoilTemp?: number;
+  outdoorLiquidTemp?: number;
+  outdoorSuctionTemp?: number;
+  outdoorSuctionPsi?: number;
+  indoorFanHours?: number;
+  indoorLiquidTemp?: number;
+  indoorSuctionTemp?: number;
+  indoorPsi?: number;
+  /** A difference, °F. Means something only while cooling or dehumidifying. */
+  superheatF?: number;
+}
+
 /**
  * Read-only system details from the Daikin cloud, limited to fields whose meaning is verified
  * (cross-checked with live data and the open-source Home Assistant integration).
@@ -134,6 +152,18 @@ export interface SystemInfo {
   heatPumpCoolDemand?: number;
   indoorHeatDemand?: number;
   indoorFanDemand?: number;
+  /** Air the indoor unit reports moving, and what the outdoor unit asks for, CFM. 0 when off. */
+  airflow?: number;
+  airflowRequested?: number;
+  /** Compressor speed, turns per second. 0 when off. */
+  compressorRps?: number;
+  /** Power Daikin reports now, W. Not checked against a meter. */
+  outdoorWatts?: number;
+  /** Only while air moves: with the fan off Daikin keeps reporting a fixed 100 W. */
+  indoorWatts?: number;
+  health?: EquipmentHealth;
+  /** What the outdoor unit says it is doing, in Daikin's words, for example "Cooling startup". */
+  outdoorStatus?: string;
   /** The outdoor unit's own air sensor, °C (stored as tenths of °F). */
   outdoorUnitTemp?: number;
   quietActive?: boolean;

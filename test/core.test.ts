@@ -163,17 +163,9 @@ test('a mini-split on the same Daikin account is not taken for a thermostat', ()
   assert.equal(isThermostatData({ mode: 2, tempIndoor: 22 }), true);
 });
 
-test('heat limit follows the equipment (90°F on a ONE touch), 86°F if not reported', () => {
+test('heat limit: one gap below the highest set point, and never above the equipment', () => {
   const b = { mode: 1, tempIndoor: 21, hspActive: 20, cspActive: 24, tempSPMax: 32.2 };
-  assert.equal(cloudToCore({ ...b, EquipProtocolMaxHeatSetpoint: 32.2 }, 'x')!.limits.heatMax, 32.2);
-  assert.equal(cloudToCore(b, 'x')!.limits.heatMax, 30);
-});
-
-import { rawTemp } from '../src/cloud/cloudClient.js';
-test("new Daikin server: cold readings below -15 °C decode, fault values don't", () => {
-  assert.equal(rawTemp(40), -20); // was shown as 40 °C before 0.2.0
-  assert.equal(rawTemp(0), -40);
-  assert.equal(rawTemp(124), 22);
-  assert.equal(rawTemp(255), undefined);
-  assert.equal(rawTemp(254), undefined);
+  assert.equal(cloudToCore({ ...b, EquipProtocolMaxHeatSetpoint: 32.2 }, 'x')!.limits.heatMax, 30.5);
+  assert.equal(cloudToCore({ ...b, EquipProtocolMaxHeatSetpoint: 28 }, 'x')!.limits.heatMax, 28);
+  assert.equal(cloudToCore(b, 'x')!.limits.heatMax, 30.5);
 });

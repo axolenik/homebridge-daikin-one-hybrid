@@ -43,7 +43,9 @@ export function readableRow(r: HistoryRow): Record<string, unknown> {
     quietMode: flag(r.qa),
     indoorAirLevel: r.aq,
     particlesLevel: r.pl,
+    particles: r.pv,
     chemicalsLevel: r.vl,
+    chemicals: r.vv,
     outdoorAqi: r.oa,
     outdoorPm25: r.op,
     oneClean: flag(r.oc),
@@ -52,6 +54,11 @@ export function readableRow(r: HistoryRow): Record<string, unknown> {
     schedule: r.sc === undefined ? undefined : ['off', 'following', 'on hold'][r.sc],
     faults: r.fa,
     localConnection: flag(r.lc),
+    cloudConnection: flag(r.cc),
+    airflow: r.af,
+    airflowRequested: r.ar,
+    compressorSpeed: r.cr,
+    outdoorUnitStatus: r.os,
   };
 }
 

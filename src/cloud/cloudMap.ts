@@ -1,4 +1,4 @@
-import { cleanNumber } from '../core/temperature.js';
+import { cleanNumber, round1 } from '../core/temperature.js';
 import { describeFault } from '../core/faultCodes.js';
 import {
   ActiveFault,
@@ -9,6 +9,7 @@ import {
   SystemUnit,
   ControlRequest,
   CoreState,
+  EquipmentHealth,
   Equipment,
   FanMode,
   FilterStatus,
@@ -21,8 +22,18 @@ import {
 type Json = Record<string, unknown>;
 const bool = (v: unknown): boolean | undefined =>
   typeof v === 'boolean' ? v : v === 1 ? true : v === 0 ? false : undefined;
+/** Daikin's outdoor settings count 1 = off, 2 = on (0 or 255 = not reported). */
+const offOn = (v: unknown): boolean | undefined => (v === 2 ? true : v === 1 ? false : undefined);
 const t = (v: unknown) => cleanNumber(v, -60, 70);
 const pct = (v: unknown) => cleanNumber(v, 0, 100);
+/** Counts and index values, where 255 is a real number. "Not reported" is 32767 or more in these fields. */
+const count = (v: unknown, max = 30_000, min = 0): number | undefined =>
+  v === 255 && max >= 255 ? 255 : cleanNumber(v, min, max);
+/** Cloud running codes 1-7 match the Local API. 8 = humidifier (the Local API's 8 is backup heat), 9 = dehumidifier. */
+const cloudRunning = (v: unknown): number => {
+  const n = cleanNumber(v, 1, 9);
+  return n === undefined || n === 8 ? 5 : n === 9 ? 2 : n;
+};
 // Unset text fields come back as spaces, dashes or 0xFF bytes: treat all of those as missing.
 const str = (v: unknown): string | undefined =>
   typeof v === 'string' && v.trim() && !/^[-\s]+$/.test(v) && /^[\x20-\x7e]+$/.test(v.trim()) ? v.trim() : undefined;
@@ -30,6 +41,12 @@ const str = (v: unknown): string | undefined =>
 /** Which setpoints the thermostat is actually using (see API_NOTES A.3 "which setpoint to display"). */
 /** Daikin's geofencing Away is on: the thermostat follows hspAway/cspAway, not the Home set points. */
 export const awayActive = (d: Json): boolean => !!bool(d.geofencingAway);
+
+/** The saved Home temperatures, which is where a new temperature is always written. */
+export const homeSetpoints = (d: Json): { heat?: number; cool?: number } => ({
+  heat: t(d.hspHome),
+  cool: t(d.cspHome),
+});
 
 function activeSetpoints(d: Json): { heat?: number; cool?: number } {
   if (bool(d.geofencingAway)) return { heat: t(d.hspAway), cool: t(d.cspAway) };
@@ -56,53 +73,57 @@ export function cloudToCore(d: Json, name: string): CoreState | undefined {
   // Missing means capable (older data); false or 0 means not.
   const canHeat = d.ctSystemCapHeat === undefined || d.ctSystemCapHeat === null || !!d.ctSystemCapHeat;
   const canCool = d.ctSystemCapCool === undefined || d.ctSystemCapCool === null || !!d.ctSystemCapCool;
-  if (canHeat) modes.push(Mode.Heat);
-  if (canCool) modes.push(Mode.Cool);
-  if (canHeat && canCool) modes.push(Mode.Auto);
+  // The installer's mode limit: 1 all, 2 heat only, 3 cool only, 4 Auto only (0 = not set).
+  const limit = cleanNumber(d.modeLimit, 1, 4) ?? 1;
+  if (canHeat && (limit === 1 || limit === 2)) modes.push(Mode.Heat);
+  if (canCool && (limit === 1 || limit === 3)) modes.push(Mode.Cool);
+  if (canHeat && canCool && (limit === 1 || limit === 4)) modes.push(Mode.Auto);
   if (bool(d.modeEmHeatAvailable)) modes.push(Mode.EmergencyHeat);
   const spMin = t(d.tempSPMin) ?? 10;
   const spMax = t(d.tempSPMax) ?? 32;
+  const gap = cleanNumber(d.tempDeltaMin, 0, 10) ?? 1.7;
   const fanRaw = cleanNumber(d.fanCirculate, 0, 2);
   return {
     name: str(d.deviceNameCustom) ?? name,
     mode: mode as Mode,
     availableModes: modes,
-    running: cleanNumber(d.equipmentStatus, 0, 20) ?? 5,
+    running: cloudRunning(d.equipmentStatus),
     fan: (fanRaw ?? 0) as FanMode,
     indoorTemp,
     indoorHum: pct(d.humIndoor),
     heatSetpoint: sp.heat,
     coolSetpoint: sp.cool,
-    // The equipment's own heat limit (32.2 °C = 90 °F on a ONE touch); 30 °C if not reported.
+    // As in the Daikin app: heat stays one gap below the top, cool one gap above the bottom, inside the
+    // equipment's own limits. The Local API reports the same numbers.
     limits: {
-      heatMin: spMin,
-      heatMax: Math.min(spMax, t(d.EquipProtocolMaxHeatSetpoint) ?? 30),
-      coolMin: Math.max(spMin, 12),
-      coolMax: spMax,
+      heatMin: Math.max(spMin, t(d.EquipProtocolMinHeatSetpoint) ?? 10),
+      heatMax: Math.min(round1(spMax - gap), t(d.EquipProtocolMaxHeatSetpoint) ?? 32),
+      coolMin: Math.max(round1(spMin + gap), t(d.EquipProtocolMinCoolSetpoint) ?? 10),
+      coolMax: Math.min(spMax, t(d.EquipProtocolMaxCoolSetpoint) ?? 32),
     },
-    deadband: cleanNumber(d.tempDeltaMin, 0, 10) ?? 1.7,
+    deadband: gap,
     displayUnits: cleanNumber(d.units, 0, 1) === 1 ? 'C' : 'F',
   };
 }
 
 function aq(d: Json, side: 'Indoor' | 'Outdoor'): AirQuality | undefined {
   if (bool(d[`aq${side}Available`]) !== true) return undefined;
-  const level = cleanNumber(d[`aq${side}Level`], 0, 3);
+  const level = cleanNumber(d[`aq${side}Level`], 0, side === 'Indoor' ? 3 : 5);
   if (side === 'Indoor') {
     return {
       level,
       particlesLevel: cleanNumber(d.aqIndoorParticlesLevel, 0, 3),
-      particles: cleanNumber(d.aqIndoorParticlesValue, 0, 100000),
+      particles: count(d.aqIndoorParticlesValue),
       vocLevel: cleanNumber(d.aqIndoorVOCLevel, 0, 3),
-      voc: cleanNumber(d.aqIndoorVOCValue, 0, 100000),
-      score: cleanNumber(d.aqIndoorValue, 0, 100000),
+      voc: count(d.aqIndoorVOCValue),
+      score: count(d.aqIndoorValue),
     };
   }
   return {
     level,
-    aqi: cleanNumber(d.aqOutdoorValue, 0, 500),
-    pm25: cleanNumber(d.aqOutdoorParticles, 0, 1000),
-    ozone: cleanNumber(d.aqOutdoorOzone, 0, 1000),
+    aqi: count(d.aqOutdoorValue, 500),
+    pm25: count(d.aqOutdoorParticles, 1000),
+    ozone: count(d.aqOutdoorOzone, 1000),
   };
 }
 
@@ -113,25 +134,26 @@ function aq(d: Json, side: 'Indoor' | 'Outdoor'): AirQuality | undefined {
 /** Apple Home's humidity slider moves in steps of this many percent. */
 export const HUMIDITY_STEP = 5;
 
-/** Each end of Daikin's humidity range, as the Daikin app allows it (checked on a ONE touch, Dec 2026). */
-export const HUMIDITY_LIMITS = { humSP: [25, 70], dehumSP: [30, 75] } as const;
+/** Both ends of Daikin's humidity range stay inside these (from the Daikin app, Dec 2026). */
+export const HUMIDITY_LIMITS = [25, 75] as const;
 
 /**
  * Cloud patch for a new humidity target, keeping Daikin's own rules (the Daikin app enforces them too):
- * the target snaps to a 5 % step inside that end's limits (HUMIDITY_LIMITS), and the other end keeps at least
- * humDeltaMin of distance, moving out of the way like it does in the Daikin app.
+ * the target snaps to a 5 % step, and the other end keeps at least humDeltaMin of distance, moving out of the
+ * way like it does in the Daikin app. The target leaves room for that, so both ends stay inside HUMIDITY_LIMITS.
  */
 export function humidityPatch(field: 'dehumSP' | 'humSP', value: number, d: Json): Json {
-  const [min, max] = HUMIDITY_LIMITS[field];
-  const target = Math.max(min, Math.min(max, Math.round(value / HUMIDITY_STEP) * HUMIDITY_STEP));
   const gap = cleanNumber(d.humDeltaMin, 0, 50) ?? 10;
+  const min = HUMIDITY_LIMITS[0] + (field === 'dehumSP' ? gap : 0);
+  const max = HUMIDITY_LIMITS[1] - (field === 'humSP' ? gap : 0);
+  const target = Math.max(min, Math.min(max, Math.round(value / HUMIDITY_STEP) * HUMIDITY_STEP));
   const patch: Json = { [field]: target };
   if (field === 'dehumSP') {
     const low = cleanNumber(d.humSP, 0, 100);
-    if (low !== undefined && low > target - gap) patch.humSP = Math.max(0, target - gap);
+    if (low !== undefined && low > target - gap) patch.humSP = target - gap;
   } else {
     const high = cleanNumber(d.dehumSP, 0, 100);
-    if (high !== undefined && high < target + gap) patch.dehumSP = Math.min(100, target + gap);
+    if (high !== undefined && high < target + gap) patch.dehumSP = target + gap;
   }
   return patch;
 }
@@ -150,8 +172,8 @@ function filter(d: Json): FilterStatus | undefined {
   if (change === undefined) return undefined;
   return {
     change,
-    daysUsed: cleanNumber(d.alertMediaAirFilterDays, 0, 10000),
-    daysLimit: cleanNumber(d.alertMediaAirFilterDaysLimit, 1, 10000),
+    daysUsed: count(d.alertMediaAirFilterDays, 10_000),
+    daysLimit: count(d.alertMediaAirFilterDaysLimit, 10_000, 1),
   };
 }
 
@@ -160,8 +182,8 @@ function service(d: Json): ServiceStatus | undefined {
   if (due === undefined) return undefined;
   return {
     due,
-    daysUsed: cleanNumber(d.alertServiceDays, 0, 10000),
-    daysLimit: cleanNumber(d.alertServiceDaysLimit, 1, 10000),
+    daysUsed: count(d.alertServiceDays, 10_000),
+    daysLimit: count(d.alertServiceDaysLimit, 10_000, 1),
   };
 }
 
@@ -194,6 +216,28 @@ const FAULT_FIELDS: [prefix: string, name: string][] = [
 const halfPct = (v: unknown): number | undefined => {
   const n = cleanNumber(v, 0, 200);
   return n === undefined ? undefined : n / 2;
+};
+
+/**
+ * ctOutdoorOperationMode, named after the Daikin app. It changes within seconds on Daikin's server; the
+ * same status as text (ctOutdoorMode) follows only every 6 to 7 minutes and said "Stop" while the compressor ran.
+ */
+const OUTDOOR_STATUS: Record<number, string> = {
+  0: 'Stopped',
+  1: 'Preparing', // "preparation for reboot" in the app; seen while the unit gets ready to start
+  2: 'Pre cooling',
+  3: 'Pre heating',
+  4: 'Cooling startup',
+  5: 'Cooling',
+  6: 'Cooling oil return',
+  7: 'Cooling pump down',
+  8: 'Heating startup',
+  9: 'Heating',
+  10: 'Heating oil return',
+  11: 'Defrost',
+  12: 'Heating pump down',
+  15: 'Pre defrost',
+  16: 'Post defrost',
 };
 
 export function systemInfo(d: Json): SystemInfo | undefined {
@@ -235,7 +279,9 @@ export function systemInfo(d: Json): SystemInfo | undefined {
   for (let i = 1; i <= 4; i++) {
     const name = typeof d[`quietModeSched${i}Name`] === 'string' ? String(d[`quietModeSched${i}Name`]).trim() : '';
     const enabled = bool(d[`quietModeSched${i}Enabled`]);
-    if (name && enabled !== undefined) schedules.push({ name, enabled });
+    // A slot can also mean "quiet off from this time" (the app shows it as "off"): that is not a quiet schedule.
+    if (name && enabled !== undefined && bool(d[`quietSched${i}SupressOnOff`]) !== false)
+      schedules.push({ name, enabled });
   }
   const s: SystemInfo = {
     units,
@@ -243,14 +289,53 @@ export function systemInfo(d: Json): SystemInfo | undefined {
     heatPumpCoolDemand: halfPct(d.ctOutdoorCoolRequestedDemand),
     indoorHeatDemand: halfPct(d.ctAHHeatRequestedDemand) ?? halfPct(d.ctIFCHeatRequestedDemandPercent),
     indoorFanDemand: halfPct(d.ctAHFanCurrentDemandStatus) ?? halfPct(d.ctIFCFanRequestedDemandPercent),
+    airflow: count(d.ctAHCurrentIndoorAirflow, 5000),
+    airflowRequested: count(d.ctOutdoorRequestedIndoorAirflow, 5000),
+    compressorRps: cleanNumber(d.ctCurrentCompressorRPS, 0, 200),
+    outdoorWatts: times(count(d.ctOutdoorPower, 3000), 10),
+    indoorWatts: !count(d.ctAHCurrentIndoorAirflow, 5000)
+      ? count(d.ctAHCurrentIndoorAirflow, 5000)
+      : times(count(d.ctIndoorPower, 30_000), 0.1),
+    health: health(d),
+    outdoorStatus:
+      OUTDOOR_STATUS[cleanNumber(d.ctOutdoorOperationMode, 0, 254) ?? -1] ?? str(d.ctOutdoorMode)?.slice(0, 40),
     outdoorUnitTemp: ouF === undefined ? undefined : Math.round((((ouF / 10 - 32) * 5) / 9) * 10) / 10,
-    quietActive: bool(d.quietModeActive),
-    quietEnabled: bool(d.ctOutdoorQuietModeEnabled),
+    quietActive: offOn(d.quietModeActive),
+    quietEnabled: offOn(d.ctOutdoorQuietModeEnabled),
     quietSchedules: schedules.length ? schedules : undefined,
     activeFaults,
     faults,
   };
   return units.length || faults.length || s.heatPumpHeatDemand !== undefined ? s : undefined;
+}
+
+const times = (v: number | undefined, by: number): number | undefined =>
+  v === undefined ? undefined : Math.round(v * by * 10) / 10;
+
+/** Names, scales and "not reported" values as in Daikin's own app. */
+function health(d: Json): EquipmentHealth | undefined {
+  const temp = (v: unknown): number | undefined => {
+    const n = count(v, 3000, -600);
+    return n === undefined ? undefined : round1(((n / 10 - 32) * 5) / 9);
+  };
+  const hours = (v: unknown) => count(v, 1_000_000);
+  const psi = (v: unknown) => count(v, 1000);
+  const h: EquipmentHealth = {
+    compressorAmps: times(count(d.ctCompressorCurrent, 2000), 0.1),
+    compressorHours: hours(d.ctOutdoorCompressorRunTime),
+    outdoorFanRpm: count(d.ctOutdoorFanRPM, 5000),
+    dischargeTemp: temp(d.ctOutdoorDischargeTemperature),
+    outdoorCoilTemp: temp(d.ctOutdoorCoilTemperature),
+    outdoorLiquidTemp: temp(d.ctOutdoorLiquidTemperature),
+    outdoorSuctionTemp: temp(d.ctOutdoorSuctionTemperature),
+    outdoorSuctionPsi: psi(d.ctOutdoorSuctionPressure),
+    indoorFanHours: hours(d.ctAHFanRuntime),
+    indoorLiquidTemp: temp(d.ctAHLiquidTemperature),
+    indoorSuctionTemp: temp(d.ctAHSuctionTemperature),
+    indoorPsi: psi(d.ctAHPressureSensor),
+    superheatF: times(count(d.ctAHSuperHeatValue, 2000, -2000), 0.1),
+  };
+  return Object.values(h).some((v) => v !== undefined) ? h : undefined;
 }
 
 /** "Following" only when nothing overrides it: no hold and no Away (the same test as homebridge-daikin-oneplus). */
@@ -267,9 +352,9 @@ export const awayPatch = (on: boolean, resume: boolean): Json =>
     ? { geofencingAway: true }
     : { geofencingAway: false, ...(resume ? { schedOverride: 0, schedEnabled: true } : {}) };
 
-/** Schedule on: follow it now (ends Away and any hold). Off: the thermostat keeps to its manual temperatures. */
+/** Schedule on: follow it now (ends Away and any hold). Off: manual temperatures, and no hold left behind. */
 export const schedulePatch = (on: boolean): Json =>
-  on ? { geofencingAway: false, schedOverride: 0, schedEnabled: true } : { schedEnabled: false };
+  on ? { geofencingAway: false, schedOverride: 0, schedEnabled: true } : { schedEnabled: false, schedOverride: 0 };
 
 export function cloudToExtras(d: Json): CloudExtras {
   return {

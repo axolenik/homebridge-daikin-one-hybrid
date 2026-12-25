@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.4.1 (2026-12-25)
+- New: **Power** in the top bar (outdoor and indoor unit, in watts) and an **Energy** tab: kWh for the last 24 hours,
+  a week, a month or a year, split by outdoor and indoor unit and by what used it. Counted from the watts Daikin reports
+  about every 3 minutes and marked "Not verified": not checked against a meter, and the outdoor unit may read high at
+  low speed. Only on systems whose units report power.
+- New: **Equipment health** in System details: compressor speed and current, fan speed, run hours, refrigerant
+  temperatures and pressures, as the units report them. No normal ranges are judged.
+- Week and month tables leave out the Clean air column on systems without the air sensor.
+- The particles and chemicals rows have room between them, and "% clean" sits under the row's name, so the scale
+  numbers no longer run into each other.
+- Daikin's placeholder numbers for sensors a system does not have are never shown as readings (tested for every value
+  the plugin reads).
+- Systems without Daikin's air sensor, without outdoor readings or with the local connection only: the Clean air box,
+  the Air filter of the event list and the Outside row are left out instead of standing empty.
+- One Clean Auto: new **Run at most** setting, 60 minutes by default. A cycle Auto started now stops after that long
+  even if particles are not clean yet (before, only Daikin's own 3 hours ended it). A cycle you start yourself is left alone.
+- New: **Airflow**, now and in History: what the indoor unit moves against what the outdoor unit asks for, marked normal, low
+  or very low by the grades of ANSI/RESNET/ACCA Standard 310, and red when Daikin reports an airflow fault.
+- History also records compressor speed and the outdoor unit's status (point at the chart, or download the CSV).
+- The settings page has the same layout as the local page: what is happening now, History, System details, then the
+  settings. Nothing is shown twice.
+- Lines between the figures at every window width.
+- History's day chart is in groups (Temperature, Humidity, System, Air, Connection), and its legend says what the
+  colours of the inside line mean.
+- **Particles and chemicals as lines**, with the air sensor's own numbers (Daikin's scale, no unit) in the chart, when
+  you point at it and in the CSV.
+- New **Connection** row: both connected, local lost, cloud lost, both lost, or nothing recorded. History now keeps
+  recording while the Daikin cloud is down, with what the thermostat itself reports, and lists cloud drops.
+- A recent fault from Daikin's list is named at the top and on the System details line, also when no unit reports it
+  any more: a minor one for 7 days, a critical one for 30 days, and a critical one that came back within 90 days for
+  90 days after the last time.
+- **Fresher values while you look**: with the settings page or the local page in use, Daikin's cloud is read about every
+  30 seconds instead of every 3 minutes. It stops after 5 minutes without activity, and is limited to 360 extra readings a day.
+- Fixed: Quiet Mode was read the wrong way round, so a system with Quiet Mode off showed it as active. Readings already in
+  History keep the old value.
+- Fixed: without the local connection, changing only the mode or Circulate Air also re-saved the temperatures: it paused a
+  running schedule, and while Away it saved the Away temperatures as the Home ones.
+- Fixed: Reset Filter now sends the same values as the Daikin app.
+- Fixed: the humidity target could push the other end of Daikin's range below 25 % or above 75 % when the thermostat keeps
+  a wide gap between the two.
+- Fixed, when the thermostat is read through the cloud: the highest heat and lowest cool temperatures now match the
+  thermostat's own, only the modes the installer allows are offered, and a running humidifier is no longer shown as heating.
+- Fixed: a value of exactly 255 (outdoor air quality, filter and service days, airflow) was treated as missing.
+- Fixed: after a temperature change while Away, Apple Home keeps showing the Away temperature that is in use.
+- Fixed: turning the Schedule switch off also clears a hold, as the Daikin app does.
+- Fixed: "no demand" is no longer shown while the system is cooling, dehumidifying or heating.
+- Fixed: the outdoor unit's status could say "Stop" for minutes while the compressor ran.
+- Fixed: airflow is compared with the requested airflow only once both numbers belong to the same moment, and a slowing
+  blower can no longer be marked as low airflow.
+- Fixed: Quiet Mode listed the time it turns off as a quiet schedule.
+- Fixed: a cloud reading that was already on its way could briefly undo a change on its tile.
+- Security: the Daikin login is only ever sent to Daikin's own server (api.daikinskyport.com). Earlier versions also tried
+  api.skyportcloud.com, a different company's service, when Daikin rejected a login.
+
 ## 0.4.0 (2026-12-23)
 - New, off by default: **Local page**. Your system and its history on a page of its own, in any browser on your home
   network. Information only: it has no controls and cannot reach the thermostat. On a computer screen everything
