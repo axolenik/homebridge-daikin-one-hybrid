@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 (2026-12-25)
+- History also keeps five outdoor unit values exactly as Daikin sends them: inverter current, outdoor fan current, fan
+  target, fan demand and frequency. They are for checking Daikin's power figures later. They stay in the history file on
+  your Homebridge server and are shown nowhere: not on the page, not in the CSV and not in the JSON readings, because
+  their units are not confirmed.
+
 ## 0.4.1 (2026-12-25)
 - New: **Power** in the top bar (outdoor and indoor unit, in watts) and an **Energy** tab: kWh for the last 24 hours,
   a week, a month or a year, split by outdoor and indoor unit and by what used it. Counted from the watts Daikin reports

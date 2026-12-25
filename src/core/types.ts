@@ -175,7 +175,20 @@ export interface SystemInfo {
 }
 
 /** Values only the cloud provides. All optional: missing means "no data". */
+/**
+ * Outdoor unit values kept for checking Daikin's power figure later. Saved in History exactly as Daikin sends them and
+ * shown nowhere: their units are not confirmed.
+ */
+export interface UnshownValues {
+  inverterCurrent?: number;
+  outdoorFanCurrent?: number;
+  outdoorFanTarget?: number;
+  outdoorFanDemand?: number;
+  outdoorFrequency?: number;
+}
+
 export interface CloudExtras {
+  unshown?: UnshownValues;
   outdoorTemp?: number;
   outdoorHum?: number;
   aqIndoor?: AirQuality;

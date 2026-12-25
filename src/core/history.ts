@@ -38,6 +38,11 @@ export interface HistoryRow {
   pw?: number;
   pi?: number; // power now, W: outdoor unit, indoor unit
   ap?: number; // airflow as % of requested: worked out when read (airflowShares), never saved
+  ri?: number;
+  rf?: number;
+  rt?: number;
+  rd?: number;
+  rq?: number; // kept as Daikin sends them and shown nowhere: inverter current, outdoor fan current, target, demand, frequency
   lc?: 0 | 1; // local connection held since the last row (only with a local connection set up)
   cc?: 0 | 1; // Daikin cloud answered since the last row; 0 rows hold only what the thermostat itself says
   // The units' own readings, saved to learn what is usual for this system. Temperatures °C.

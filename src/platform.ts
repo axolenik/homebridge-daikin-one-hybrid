@@ -148,6 +148,11 @@ function readingOf(
     ns: eh?.indoorSuctionTemp,
     np: eh?.indoorPsi,
     sh: eh?.superheatF,
+    ri: x.unshown?.inverterCurrent,
+    rf: x.unshown?.outdoorFanCurrent,
+    rt: x.unshown?.outdoorFanTarget,
+    rd: x.unshown?.outdoorFanDemand,
+    rq: x.unshown?.outdoorFrequency,
   };
 }
 
