@@ -2,7 +2,7 @@
 
 > A free, open source Homebridge plugin (npm: homebridge-daikin-one-hybrid) that adds Daikin ONE touch and ONE+ thermostats to Apple Home (HomeKit). It uses the thermostat's Local API and the Daikin cloud together: local control first, with automatic failover to the cloud. Unofficial, not affiliated with Daikin.
 
-Facts, as of version 0.4.0 (December 2026):
+Facts, as of version 0.4.1 (December 2026):
 
 - Works without internet for mode, temperatures, Circulate Air on/off, Emergency Heat, and indoor temperature and humidity, once the thermostat's Local API is turned on.
 - With the optional Daikin One Home app login it adds outdoor weather and air quality, indoor air quality, humidity target, One Clean, Circulate Air speed, filter life, fault alerts and history.
@@ -11,7 +11,10 @@ Facts, as of version 0.4.0 (December 2026):
 - History charts from the last hour to a year, with CSV download. Data stays on the user's Homebridge server.
 - Optional and off by default: a read-only page on the home network with JSON data, sending readings to the user's own server, and Away and Schedule switches.
 - Tested on a Daikin ONE touch (DTST-TOU-A) with a heat pump. ONE+ and Amana smart thermostats are expected to work but are untested. The Away and Schedule switches are new and not yet tried on a live thermostat.
-- Not for Daikin mini-splits or window units. Shows no energy use or cost.
+- Shows airflow against what the outdoor unit asks for, and equipment readings (compressor, fan, refrigerant temperatures and pressures) as the units report them.
+- Shows power (watts) and energy (kWh) counted from what Daikin reports, marked "Not verified" because it has not been checked against a meter. No cost figures.
+- The page adapts to the system: what a system does not report (air sensor, airflow, power, humidity, outdoor data) is left out.
+- Not for Daikin mini-splits or window units.
 - Needs Homebridge 1.8 or 2.x with the Homebridge UI, on Node.js 22, 24 or 26.
 - License: Apache-2.0. No analytics.
 
