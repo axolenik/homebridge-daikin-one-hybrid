@@ -44,6 +44,7 @@ export interface HybridConfig {
     startMinutes?: number;
     stopMinutes?: number;
     minRunMinutes?: number;
+    maxRunMinutes?: number;
     restHours?: number;
     maxPerDay?: number;
   };

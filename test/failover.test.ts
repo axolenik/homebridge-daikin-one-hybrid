@@ -8,12 +8,10 @@ import type { CloudSession } from '../src/cloud/cloudClient.js';
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Minimal stand-in for CloudSession (legacy host, writable). */
+/** Minimal stand-in for CloudSession (writable). */
 function fakeCloud(data: Record<string, unknown>) {
   const writes: Record<string, unknown>[] = [];
   const session = {
-    activeHost: 'legacy',
-    canWrite: true,
     loginBlockedUntil: 0,
     data: async () => ({ ...data }),
     write: async (_id: string, patch: Record<string, unknown>) => {

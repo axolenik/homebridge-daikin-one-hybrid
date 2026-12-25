@@ -15,6 +15,8 @@ export interface AutoCleanSettings {
   stopMinutes: number;
   /** Never stop a cycle earlier than this. */
   minRunMinutes: number;
+  /** Stop a cycle Auto started after this long, clean or not. 180 is Daikin's own limit, so it means no limit of ours. */
+  maxRunMinutes: number;
   /** Rest after a cycle ends before Auto may start another. */
   restHours: number;
   /** At most this many Auto cycles per calendar day. */
@@ -26,6 +28,7 @@ export const AUTO_CLEAN_DEFAULTS: AutoCleanSettings = {
   startMinutes: 20,
   stopMinutes: 20,
   minRunMinutes: 30,
+  maxRunMinutes: 60,
   restHours: 3,
   maxPerDay: 3,
 };
@@ -87,6 +90,7 @@ export function settingsFrom(s: Partial<AutoCleanSettings> | undefined): AutoCle
     startMinutes: n(s?.startMinutes, d.startMinutes, 5, 240),
     stopMinutes: n(s?.stopMinutes, d.stopMinutes, 5, 240),
     minRunMinutes: n(s?.minRunMinutes, d.minRunMinutes, 10, 180),
+    maxRunMinutes: n(s?.maxRunMinutes, d.maxRunMinutes, 30, 180),
     restHours: n(s?.restHours, d.restHours, 0, 24),
     maxPerDay: n(s?.maxPerDay, d.maxPerDay, 1, 8),
   };
@@ -135,6 +139,8 @@ export function autoCleanStep(st: AutoCleanState, inp: AutoCleanInput, cfg: Auto
     if (st.cleanSince !== undefined && now - st.cleanSince >= cfg.stopMinutes * MIN) {
       return { do: 'stop', why: `particles clean for ${cfg.stopMinutes} min` };
     }
+    const most = Math.max(cfg.minRunMinutes, cfg.maxRunMinutes);
+    if (most < 180 && now - st.autoStartedAt >= most * MIN) return { do: 'stop', why: `ran its ${most} min maximum` };
     return { do: 'none', why: 'running' };
   }
 

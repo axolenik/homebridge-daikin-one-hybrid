@@ -1,6 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DeviceStore, STORE_FILE } from '../pairing.js';
-import { HistoryStory, HistorySummary, HistoryRow, historyFile, readHistory, story, summarise } from './history.js';
+import {
+  airflowShares,
+  HistoryStory,
+  HistorySummary,
+  HistoryRow,
+  historyFile,
+  readHistory,
+  story,
+  summarise,
+} from './history.js';
 import { readableRow } from './historyPush.js';
 
 const DAY = 86_400_000;
@@ -20,9 +30,29 @@ export interface HistoryAnswer {
   summary: HistorySummary;
   story: HistoryStory;
   rows: HistoryRow[];
+  /** Daikin's own energy report, kWh per day ("2026-11-30"), when it was saved next to the history. */
+  report?: Record<string, number>;
 }
 
 const thermostats = (dir: string): Record<string, { name: string }> => DeviceStore.read(join(dir, STORE_FILE)).status;
+
+const localDay = (t: number): string => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Days of Daikin's report from `from` to `to`; undefined without a readable file. */
+function reportFor(dir: string, uuid: string, from: number, to: number): Record<string, number> | undefined {
+  try {
+    const all = JSON.parse(readFileSync(join(dir, `daikin-one-hybrid-energy-${uuid}.json`), 'utf8')) as object;
+    const [a, b] = [localDay(from), localDay(to)];
+    return Object.fromEntries(
+      Object.entries(all).filter((e): e is [string, number] => typeof e[1] === 'number' && e[0] >= a && e[0] <= b),
+    );
+  } catch {
+    return undefined;
+  }
+}
 
 /** Start and end in ms, within the longest time history is kept. */
 export function periodOf(p: Period = {}, now = Date.now()): [number, number] {
@@ -40,6 +70,8 @@ export function historyFor(dir: string, p: Period = {}): HistoryAnswer[] {
   const [from, to] = periodOf(p);
   return Object.entries(thermostats(dir)).map(([uuid, s]) => {
     const all = readHistory(historyFile(dir, uuid), from - 20 * 60_000, to);
+    const shares = airflowShares(all);
+    all.forEach((r, i) => (r.ap = shares[i]));
     const rows = all.filter((r) => r.t >= from);
     const sto = story(rows, all[all.length - rows.length - 1], to);
     const step = Math.max(1, Math.ceil(rows.length / 600));
@@ -50,6 +82,7 @@ export function historyFor(dir: string, p: Period = {}): HistoryAnswer[] {
         air: [],
         flags: [],
         hum: [],
+        low: [],
         set: sto.set.slice(0, 1),
       } satisfies Partial<HistoryStory>);
     return {
@@ -59,6 +92,7 @@ export function historyFor(dir: string, p: Period = {}): HistoryAnswer[] {
       to,
       summary: summarise(rows),
       story: sto,
+      report: reportFor(dir, uuid, from, to),
       rows: to - from <= 2 * DAY ? rows.filter((_, i) => i % step === 0) : [],
     };
   });
@@ -86,6 +120,8 @@ const COLUMNS = [
   ...['circulate_air', 'indoor_air_level', 'particles_level', 'chemicals_level', 'outdoor_aqi', 'outdoor_pm25'],
   ...['one_clean', 'one_clean_by', 'one_clean_auto', 'mode', 'heat_setpoint_f', 'cool_setpoint_f', 'humidity_target'],
   ...['away', 'schedule', 'faults', 'local_connection'],
+  ...['airflow_cfm', 'airflow_requested_cfm', 'compressor_rps', 'outdoor_unit_status'],
+  ...['cloud_connection', 'particles_value', 'chemicals_value'],
 ];
 
 /** Recorded readings as CSV: every row, values exactly as recorded, temperatures in °F and °C. */
@@ -104,6 +140,8 @@ export function csvFor(
       ...[n.time, f(r.it), r.it, r.ih, f(r.ot), r.ot, r.oh, f(r.ut), n.systemState, r.hd, r.cd, r.qa, r.fan],
       ...[r.aq, r.pl, r.vl, r.oa, r.op, r.oc, r.ocBy, r.ocAuto, n.mode, f(r.hs), f(r.cs), r.ht, r.aw, n.schedule],
       ...[r.fa ? `"${r.fa.replace(/"/g, '""')}"` : '', r.lc === undefined ? '' : r.lc ? 'ok' : 'dropped'],
+      ...[r.af, r.ar, r.cr, r.os ? `"${r.os.replace(/"/g, '""')}"` : ''],
+      ...[r.cc === undefined ? '' : r.cc ? 'ok' : 'dropped', r.pv, r.vv],
     ]
       .map((v) => (v ?? '') as string | number)
       .join(',');

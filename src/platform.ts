@@ -1,6 +1,7 @@
 import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
-import { readFileSync, unwatchFile, watchFile } from 'node:fs';
-import { DeviceStore } from './pairing.js';
+import { readFileSync, statSync, unwatchFile, watchFile } from 'node:fs';
+import { join } from 'node:path';
+import { DeviceStore, WATCH_FILE } from './pairing.js';
 import {
   ThermostatAccessory,
   Features,
@@ -11,11 +12,13 @@ import {
 import { OutdoorAccessory } from './accessory/outdoorAccessory.js';
 import { CloudDevice, CloudSession } from './cloud/cloudClient.js';
 import { ThermostatDevice } from './core/device.js';
+import { FastReads } from './core/fastReads.js';
 import { FoundThermostat, ThermostatDiscovery } from './local/discovery.js';
 import { LocalClient } from './local/localClient.js';
 import { HybridConfig, PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { settingsFrom } from './core/autoClean.js';
 import { HistoryLog, HistoryRow, historyDays, historyFile } from './core/history.js';
+import { ConnLog } from './core/connLog.js';
 import { HistoryPush, readableRow } from './core/historyPush.js';
 import { DeviceSnapshot } from './core/types.js';
 import { LocalPage } from './web/localPage.js';
@@ -85,8 +88,15 @@ const FEATURE_LABELS: Record<string, string> = {
 };
 
 /** The thermostat's values at this moment, in the form history keeps them. */
-function readingOf(s: DeviceSnapshot, handler: ThermostatAccessory, lc: 0 | 1 | undefined, t = Date.now()): HistoryRow {
+function readingOf(
+  s: DeviceSnapshot,
+  handler: ThermostatAccessory,
+  lc: 0 | 1 | undefined,
+  t = Date.now(),
+  cc?: 0 | 1,
+): HistoryRow {
   const x = s.extras;
+  const eh = x.system?.health;
   const c = s.core;
   const ai = x.aqIndoor;
   const ao = x.aqOutdoor;
@@ -119,7 +129,25 @@ function readingOf(s: DeviceSnapshot, handler: ThermostatAccessory, lc: 0 | 1 | 
     aw: x.away === undefined ? undefined : x.away ? 1 : 0,
     sc: x.schedule === undefined ? undefined : x.schedule === 'off' ? 0 : x.schedule === 'following' ? 1 : 2,
     fa: x.system?.activeFaults.map((f) => `${f.unit} ${f.level} ${f.code}`).join('; ') || undefined,
+    af: x.system?.airflow,
+    ar: x.system?.airflowRequested,
+    cr: x.system?.compressorRps,
+    os: x.system?.outdoorStatus,
+    pw: x.system?.outdoorWatts,
+    pi: x.system?.indoorWatts,
     lc,
+    cc,
+    ca: eh?.compressorAmps,
+    fr: eh?.outdoorFanRpm,
+    dt: eh?.dischargeTemp,
+    ct: eh?.outdoorCoilTemp,
+    ol: eh?.outdoorLiquidTemp,
+    xs: eh?.outdoorSuctionTemp,
+    xp: eh?.outdoorSuctionPsi,
+    nl: eh?.indoorLiquidTemp,
+    ns: eh?.indoorSuctionTemp,
+    np: eh?.indoorPsi,
+    sh: eh?.superheatF,
   };
 }
 
@@ -148,6 +176,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       this.launch().catch((e) => this.log.error(`Start-up failed: ${(e as Error).message}`));
     });
     api.on('shutdown', () => {
+      clearInterval(this.watchTimer);
       if (this.watcher) unwatchFile(this.api.user.configPath(), this.watcher);
       this.discovery?.stop();
       this.page?.stop();
@@ -231,6 +260,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       );
     }
     this.startPage();
+    this.watchViewers();
     this.watchSettings();
   }
 
@@ -287,6 +317,24 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     watchFile(file, { interval: 2000 }, this.watcher);
   }
   private watcher?: () => void;
+
+  /** One allowance for the account. */
+  private readonly fastReads = new FastReads();
+  private watchTimer?: NodeJS.Timeout;
+  private readonly watched = (): void => this.devices.forEach((d) => d.device.watch());
+
+  /** The settings screen runs in another process: while somebody looks at it, it touches a small file. */
+  private watchViewers(): void {
+    if (!this.cloud) return;
+    const file = join(this.api.user.storagePath(), WATCH_FILE);
+    let last = Date.now();
+    this.watchTimer = setInterval(() => {
+      const at = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      if (at <= last) return;
+      last = at;
+      this.watched();
+    }, 5000);
+  }
   private readonly histories = new Map<string, { log: HistoryLog; push: HistoryPush }>();
 
   private page?: LocalPage;
@@ -302,6 +350,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
           historyPush: { enabled: !!this.cfg.historyPush?.enabled },
           features: {},
         }),
+        watching: this.watched,
         status: () =>
           this.nowEach((uuid, name, d, reading) => {
             const x = d.device.snap.extras;
@@ -322,6 +371,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
               equipment: { outdoorModel: x.equipment?.outdoorModel, indoorModel: x.equipment?.indoorModel },
               running: d.device.snap.core?.running,
               system: x.system,
+              airflowPct: this.airflowPct(uuid, d),
               problem: d.acc.problemSummary,
               updatedAt: reading.t,
             };
@@ -343,6 +393,11 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       this.dlog,
     );
     this.page.update(this.cfg.localPage);
+  }
+
+  private airflowPct(uuid: string, d: PageDevice): number | undefined {
+    const at = d.device.snap.extrasUpdatedAt;
+    return at ? this.histories.get(uuid)?.log.airflowPctAt(readingOf(d.device.snap, d.acc, undefined, at)) : undefined;
   }
 
   /** `time` is when the thermostat last answered, so old values never look current. */
@@ -387,8 +442,10 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
   private saveStatus(uuid: string, label: string, device: ThermostatDevice, ctx: Ctx): void {
     const s = device.snap;
     const x = s.extras;
+    const acc = this.devices.get(uuid)?.acc;
     const status = {
       name: label,
+      now: acc && { ...readingOf(s, acc, undefined), t: undefined }, // for the top bar; without the time, so only changes are written
       model: x.model ?? ctx.model,
       firmware: x.firmware ?? ctx.firmware,
       serial: x.serial,
@@ -404,7 +461,8 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       equipment: x.equipment,
       running: s.core?.running,
       system: x.system,
-      problem: this.devices.get(uuid)?.acc.problemSummary,
+      airflowPct: acc && this.airflowPct(uuid, { device, acc }),
+      problem: acc?.problemSummary,
     };
     const key = JSON.stringify(status);
     if (this.statusKeys.get(uuid) === key) return;
@@ -420,9 +478,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     if (!this.cloud) return;
     try {
       this.cloudDevices = await this.cloud.devices();
-      this.log.info(
-        `Daikin cloud: ${this.cloudDevices.length} thermostat(s) on the account (${this.cloud.activeHost === 'skyport' ? 'new Skyport server, read-only for now' : 'Daikin server'}).`,
-      );
+      this.log.info(`Daikin cloud: ${this.cloudDevices.length} thermostat(s) on the account.`);
     } catch (e) {
       this.log.warn(`Daikin cloud: ${(e as Error).message}`);
     }
@@ -609,6 +665,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       cloud: cloud && this.cloud ? { session: this.cloud, deviceId: cloud.id, name: cloud.name } : undefined,
       localPollMs: (this.cfg.localPollSeconds ?? 10) * 1000,
       log: this.dlog,
+      fastReads: this.fastReads,
       onLocalLost: () => this.discovery?.refresh(),
     });
     const uuid = acc.UUID;
@@ -627,10 +684,8 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     );
     const push = new HistoryPush(label, this.cfg.historyPush, this.dlog);
     this.histories.set(uuid, { log: history, push });
-    let localSeen = false;
-    let localLost = false; // since the last saved row, so short drops between readings count too
+    const conn = new ConnLog();
     const accRef = acc;
-    let lastSample = 0;
     device.once('unsupported', () => {
       if (device.hasLocal) return;
       this.log.warn(
@@ -641,14 +696,19 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       this.removeThermostat(accRef, false);
     });
     device.on('update', (s: typeof device.snap) => {
-      if (s.localOk) localSeen = true;
-      else if (localSeen) localLost = true;
-      // One history row per cloud reading (about every 3 minutes), with the local values of that moment.
-      if (s.extrasUpdatedAt && s.extrasUpdatedAt !== lastSample && s.cloudOk) {
-        lastSample = s.extrasUpdatedAt;
-        const row = readingOf(s, handler, localSeen ? (localLost ? 0 : 1) : undefined);
+      // One history row per cloud reading (about every 3 minutes), with the local values of that moment. While the
+      // cloud does not answer: a row with the thermostat's own values, or one that only says both connections are lost.
+      const now = Date.now();
+      const plan = conn.next(s, now);
+      if (plan) {
+        const row: HistoryRow =
+          plan.kind === 'full'
+            ? readingOf(s, handler, plan.lc, now, plan.cc)
+            : plan.kind === 'local'
+              ? readingOf({ ...s, extras: {}, extrasUpdatedAt: undefined }, handler, plan.lc, now, plan.cc)
+              : { t: now, lc: plan.lc, cc: plan.cc };
         if (history.add(row)) {
-          localLost = !s.localOk && localSeen;
+          conn.saved(plan, s, now);
           void push.add(row);
         }
       }

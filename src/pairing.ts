@@ -36,6 +36,8 @@ interface StoreFile {
 }
 
 export const STORE_FILE = 'daikin-one-hybrid-devices.json';
+/** Touched by the settings screen (its own process) while somebody looks at it. */
+export const WATCH_FILE = 'daikin-one-hybrid-watching';
 
 /** Small JSON store in the Homebridge storage folder: status for the settings screen, One Clean Auto and fault memory. */
 export class DeviceStore {

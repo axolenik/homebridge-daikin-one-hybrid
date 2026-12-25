@@ -29,6 +29,10 @@ Fast **local** control through the thermostat's Local API, the **Daikin cloud** 
 - **Automatic discovery**: thermostats are found on your network and followed if their IP address changes.
 - **One Clean Auto**: runs Daikin's One Clean when indoor particles stay high, within limits you set.
 - **System Problem alerts**: a sensor that turns on for faults, with Daikin's own descriptions on the settings page.
+- **Airflow**: what the indoor unit moves against what the outdoor unit asks for, marked normal, low or very low.
+- **Power and energy**: watts now for the outdoor and indoor unit, and kWh by hour, day, month and year, counted from
+  what Daikin reports. Marked "Not verified": not checked against a meter.
+- **Equipment health**: compressor, fan, refrigerant temperatures and pressures as the units report them.
 - **History**: heating, cooling, indoor air, temperature and humidity on one page, from the last hour to a year, with CSV
   download. Kept on your Homebridge server for 90 days, 6 months or a year.
 - **Local page** (optional, off by default): your system and its history in any browser at home. Information only.
@@ -40,7 +44,7 @@ Fast **local** control through the thermostat's Local API, the **Daikin cloud** 
 
 ## Compared with homebridge-daikin-oneplus
 [homebridge-daikin-oneplus](https://github.com/jeffschubert/homebridge-daikin-oneplus) is the longer-established plugin for
-these thermostats and is Verified by Homebridge. This compares its version 4.3.0 with this plugin's 0.4.0, from its README and
+these thermostats and is Verified by Homebridge. This compares its version 4.3.0 with this plugin's 0.4.1, from its README and
 published code (December 2026).
 
 | | Daikin ONE Hybrid | homebridge-daikin-oneplus |
@@ -125,14 +129,13 @@ the Home app (iPhone and Mac, iOS 26, December 2026, ONE touch thermostat). "Unt
 
 ### One Clean Auto
 Set One Clean to **Auto** in Apple Home and the plugin starts it when indoor **particles** stay moderate or worse for
-20 minutes, stops it early once they have been clean for 20 minutes (after at least 30), rests 3 hours between cycles
-and runs at most 3 a day. Chemicals (VOCs) don't trigger it, since the filter does little for them. All of these can be
+20 minutes, stops it early once they have been clean for 20 minutes (after at least 30) and after 60 minutes in any case, rests
+3 hours between cycles and runs at most 3 a day. Chemicals (VOCs) don't trigger it, since the filter does little for them. All of these can be
 changed in the settings. Needs the Daikin cloud.
 
 ### System
-The settings screen shows what Daikin reports, and only values whose meaning is verified: what the system is doing,
-heat pump demand, the outdoor unit's own temperature sensor, Quiet Mode, active faults and Daikin's stored fault list.
-Nothing is estimated: no energy totals or costs. Faults are described with Daikin's own published fault-code table
+The settings screen shows what Daikin reports: what the system is doing, heat pump demand, airflow, the outdoor unit's own
+temperature sensor, Quiet Mode, active faults and Daikin's stored fault list. Faults are described with Daikin's own published fault-code table
 (the system stores codes as decimal numbers, Daikin lists them in hex: 180 = B4), with Daikin's possible causes and checks.
 
 **System Problem** turns on while any unit reports a fault, and for an hour when a new entry appears in Daikin's fault list,
@@ -141,9 +144,23 @@ so a short fault still reaches your phone. Faults already listed when you instal
 ### History and settings screen
 The plugin records indoor air (particles, chemicals), temperatures, humidity and One Clean runs about every 3 minutes,
 kept on your Homebridge server for 90 days (or 6 months or a year, under Advanced). It also records the humidity target,
-reported faults, Away, the schedule and local connection drops. The settings screen shows charts, what the system was doing, and figures for the last hour, the last 24 hours, a single day, a week, a month, 3 months or longer, and can download the readings as CSV.
-The settings screen also shows **Your system**: filter and service reminders, the outdoor and indoor unit models,
-the connection in use, and the network port Apple Home connects on.
+reported faults, Away, the schedule, local connection drops, airflow, compressor speed and the outdoor unit's status. The settings screen shows charts, what the system was doing, and figures for the last hour, the last 24 hours, a single day, a week, a month, 3 months or longer, and can download the readings as CSV.
+The settings screen has the same layout as the local page: what is happening now, History, then **System details**, with the
+plugin's settings below. System details has the filter and service reminders, the outdoor and indoor unit models,
+the connection in use, and Daikin's fault history.
+
+**Power and Energy** (on systems whose units report power): the top bar shows the watts Daikin reports for the outdoor and
+indoor unit, and the Energy tab adds them up into kWh for the last 24 hours, a week, a month or a year, with what used it
+(cooling, heating, dehumidifying, fan). Both are marked "Not verified": the plugin counts what Daikin reports and has not
+checked it against a meter. **Equipment health** in System details lists the units' own readings (compressor speed and
+current, fan speed, run hours, refrigerant temperatures and pressures). Daikin gives no normal ranges for them, so none
+are judged.
+
+**Airflow** compares what the indoor unit reports with what the outdoor unit asks for, once both hold steady: normal (less
+than 15% below), low (15 to 25% below) or very low (25% or more below). These are the airflow grades of
+ANSI/RESNET/ACCA Standard 310, which is made for checking installations; Daikin publishes no percentage of its own. Red
+appears only when Daikin itself reports an airflow fault. Normal airflow doesn't prove the filter is clean: the blower can
+work harder to keep the air moving. Shown only on systems that report it.
 
 ## Configuration
 Everything is set on the plugin's settings screen. For reference, the options in `config.json`:
@@ -170,7 +187,7 @@ Everything is set on the plugin's settings screen. For reference, the options in
 | `features.resumeAfterAway` | `false` | Turning Away off also returns to the schedule. |
 | `features.stateSensors` | `false` | Read-only Heating, Cooling and Fan Running sensors. |
 | `features.separateTiles` | `false` | Circulate Air, One Clean and Emergency Heat as separate accessories. |
-| `oneCleanAuto.*` | see above | Start level, start/stop minutes (5–240), minimum run (10–180 min), rest (0–24 h), cycles a day (1–8). |
+| `oneCleanAuto.*` | see above | Start level, start/stop minutes (5–240), minimum run (10–180 min), maximum run (30–180 min, default 60), rest (0–24 h), cycles a day (1–8). |
 | `historyDays` | `90` | How long history is kept: 90, 180 or 365 days. A shorter time deletes older readings. |
 | `historyPush` | off | Send each reading to your own server: `enabled`, `url`, `key` (see below). |
 | `localPage` | off | Information-only page on your home network: `enabled`, `port` (default 8590), see below. |
@@ -218,12 +235,13 @@ The **Outdoor** tile shows *No Response* while the cloud is down: that's the sig
 The thermostat itself is never marked *No Response* for a cloud problem. Without the Local API everything runs through the cloud.
 
 ## Limitations
-- Accounts on Daikin's new server (api.skyportcloud.com) are **read-only** for now: control needs the Local API, and
-  One Clean, fan speed, the humidity target and filter reset can't be changed through the cloud.
 - Apple Home has one humidity target: the plugin uses it for dehumidifying. The lower humidity limit and overcool
   are set in the Daikin app.
 - Apple Home has no filter reset button (see the optional Reset Filter switch).
-- Cloud values (outdoor, air quality, filter, faults) refresh about every 3 minutes, Daikin's limit.
+- Cloud values (outdoor, air quality, airflow, filter, faults) refresh about every 3 minutes, and about every 30 seconds
+  while you are looking at the settings page or the local page. After 5 minutes without touching the page it goes back to
+  3 minutes. There are at most 360 of these extra readings a day, and none for an hour after Daikin fails to answer one.
+  Daikin itself updates most values only every minute or two.
 - The settings screen shows temperatures in °F.
 
 ## Questions
@@ -241,7 +259,9 @@ It wasn't needed in testing. The plugin uses the thermostat's Local API and, if 
 Yes, with the cloud login: indoor particles and chemicals (on systems with Daikin's air quality sensor), and outdoor temperature, humidity and air quality.
 
 **Does it show energy use or cost?**
-No. The plugin shows only values whose meaning is verified, and estimates nothing.
+Energy use, yes, since 0.4.1: watts now and kWh over time, on systems whose units report power to Daikin. The plugin
+adds up the watts Daikin reports about every 3 minutes; the figures are marked "Not verified" because they have not been
+checked against a meter, and the outdoor unit may read high at low speed. Cost is not shown.
 
 **Does it work with Daikin mini-splits or window units?**
 No, only the thermostats listed under [Compatibility](#compatibility).
@@ -276,15 +296,15 @@ Apple Home connects to Homebridge on a port that Homebridge picks at start. To k
 
 The plugin reads what your system has and only shows that, so no settings need changing for a different setup:
 - **Emergency Heat** appears only on heat pumps with backup heat strips.
-- **Indoor Air Quality**, **One Clean** and **One Clean Auto** need Daikin's air quality sensor. Without it they don't appear and Auto never runs.
+- **Indoor Air Quality** and **One Clean Auto** need Daikin's air quality sensor. Without it the air quality sensor doesn't appear and Auto never starts a cycle. **One Clean** On and Off appear whenever the thermostat reports One Clean.
 - **Humidity**: dehumidify through the AC, or humidify only when a humidifier is installed.
 - **Auto mode gap** (minimum heat/cool spacing) is left as the thermostat has it unless you set one.
 
 Running a different model or system? Please [open an issue](https://github.com/axolenik/homebridge-daikin-one-hybrid/issues/new/choose) with what works and what doesn't.
 
 ## Privacy and security
-- No analytics or tracking. The plugin talks only to your thermostat and Daikin's servers (api.daikinskyport.com,
-  api.skyportcloud.com). If you turn on *Send history to my server*, readings also go to the address you enter; never your login.
+- No analytics or tracking. The plugin talks only to your thermostat and Daikin's own server (api.daikinskyport.com).
+  If you turn on *Send history to my server*, readings also go to the address you enter; never your login.
 - Your password stays in Homebridge's config; the plugin stores only a login token, and never logs either.
 - Login token, device list and history are kept in Homebridge's storage folder, readable only by Homebridge.
 - Daikin's Local API has no password: once it's on, any device on your home network can control the thermostat.

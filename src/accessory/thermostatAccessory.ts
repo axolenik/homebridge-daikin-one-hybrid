@@ -321,17 +321,13 @@ export class ThermostatAccessory {
       this.accessory.services.some((sv) => sv.subtype === sub) ||
       (SEPARABLE.includes(sub as SeparablePart) && !!this.partHost?.(sub as SeparablePart, '', 'peek')) ||
       (FOLLOWS_PURIFIER.includes(sub) && !!this.purifierHost()?.services.some((sv) => sv.subtype === sub));
-    // On Daikin's new server (read-only for now) with no Local API, switches could never act: leave them out.
-    const canControl = this.device.hasLocal || !this.device.hasCloud || this.device.cloudCanWrite;
     if (core) {
       // core-dependent services: only decide once we know the system
-      this.fan = this.ensure(this.fan, this.features.fan && canControl, S.Fanv2, 'Circulate Air', 'fan');
+      this.fan = this.ensure(this.fan, this.features.fan, S.Fanv2, 'Circulate Air', 'fan');
       this.emHeat = this.ensure(
         this.emHeat,
         // Once shown it stays: the local and cloud mode lists can differ briefly when switching routes.
-        this.features.emergencyHeatSwitch &&
-          canControl &&
-          (core.availableModes.includes(Mode.EmergencyHeat) || has('emheat')),
+        this.features.emergencyHeatSwitch && (core.availableModes.includes(Mode.EmergencyHeat) || has('emheat')),
         S.Switch,
         'Emergency Heat',
         'emheat',
@@ -351,8 +347,8 @@ export class ThermostatAccessory {
     this.aqOut = this.ensure(this.aqOut, false, S.AirQualitySensor, 'Outdoor Air Quality', 'aqout');
     // One Clean is an air purifier since 0.1.0-dev.20 (Off / On / Auto). Drop the old tile.
     this.ensure(undefined, false, S.Switch, '', 'oneclean');
-    // Opt-in, and only where the cloud accepts changes (the Local API has neither).
-    const cloudSwitch = this.device.hasCloud && this.device.cloudCanWrite;
+    // Opt-in, and only with the cloud (the Local API has neither).
+    const cloudSwitch = this.device.hasCloud;
     this.away = this.ensure(
       this.away,
       this.features.awaySwitch && cloudSwitch && (x.away !== undefined || has('away')),
@@ -383,7 +379,7 @@ export class ThermostatAccessory {
     );
     this.filterReset = this.ensure(
       this.filterReset,
-      this.features.filterResetSwitch && !!this.filterSvc && (!this.device.hasCloud || this.device.cloudCanWrite),
+      this.features.filterResetSwitch && !!this.filterSvc,
       S.Switch,
       'Reset Filter',
       'filterreset',
@@ -644,8 +640,7 @@ export class ThermostatAccessory {
     const at = snap.extrasUpdatedAt ?? 0;
     if (!this.oneClean || at === this.lastAutoReading) return;
     this.lastAutoReading = at;
-    // On a read-only Daikin server Auto could never start One Clean: don't try (and warn) every cycle.
-    const lvl = snap.cloudOk && this.device.cloudCanWrite ? snap.extras.aqIndoor?.particlesLevel : undefined;
+    const lvl = snap.cloudOk ? snap.extras.aqIndoor?.particlesLevel : undefined;
     const before = JSON.stringify(this.auto);
     const act = autoCleanStep(
       this.auto,
@@ -661,7 +656,7 @@ export class ThermostatAccessory {
         this.log.warn(`${this.accessory.displayName}: One Clean Auto could not start: ${(e as Error).message}`);
       });
     } else if (act.do === 'stop') {
-      this.log.info(`${this.accessory.displayName}: One Clean Auto: stopping early (${act.why}).`);
+      this.log.info(`${this.accessory.displayName}: One Clean Auto: stopping (${act.why}).`);
       this.device
         .cloudSet('oneClean', false)
         .catch((e) =>
@@ -706,7 +701,7 @@ export class ThermostatAccessory {
       }
       this.humBound = true;
       // Full 0–100 range on purpose: Apple Home shows the value as a share of maxValue (60 of 65 → "92%")
-      // when the range is narrowed. Daikin's limits (dehumidify 30–75 %) are applied on write and the slider snaps back.
+      // when the range is narrowed. Daikin's limits (25–75 %) are applied on write and the slider snaps back.
       this.thermo
         .getCharacteristic(C.TargetRelativeHumidity)
         .setProps({ minValue: 0, maxValue: 100, minStep: HUMIDITY_STEP, description: 'Dehumidify Above' })
@@ -719,7 +714,7 @@ export class ThermostatAccessory {
       announceConfig(this.thermo);
     }
     if (h) {
-      const [min, max] = HUMIDITY_LIMITS[h.field];
+      const [min, max] = HUMIDITY_LIMITS;
       this.thermo.updateCharacteristic(C.TargetRelativeHumidity, Math.max(min, Math.min(max, h.target)));
     }
   }
@@ -911,9 +906,9 @@ export function speedFromPercent(p: number): number {
   return p <= 45 ? 0 : p <= 80 ? 1 : 2;
 }
 
-/** Daikin indoor level (app: 1 green, 2 orange "action recommended") → HomeKit 1 excellent … 5 poor. */
+/** Daikin level (indoor 0 good, 1 acceptable, 2+ action recommended; outdoor 0 good … 5 hazardous) → HomeKit. */
 export function levelToHomeKit(level: number | undefined): number {
-  return level === undefined ? 0 : ([1, 2, 4, 5][level] ?? 0);
+  return level === undefined ? 0 : ([1, 2, 4, 5, 5, 5][level] ?? 0);
 }
 
 /** US AQI → HomeKit, matching the Daikin app's words (AQI 53 = "moderate" = HomeKit Fair). */

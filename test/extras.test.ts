@@ -36,7 +36,7 @@ test('Away and Schedule send only their own fields', () => {
   assert.deepEqual(awayPatch(false, false), { geofencingAway: false });
   assert.deepEqual(awayPatch(false, true), { geofencingAway: false, schedOverride: 0, schedEnabled: true });
   assert.deepEqual(schedulePatch(true), { geofencingAway: false, schedOverride: 0, schedEnabled: true });
-  assert.deepEqual(schedulePatch(false), { schedEnabled: false });
+  assert.deepEqual(schedulePatch(false), { schedEnabled: false, schedOverride: 0 });
 });
 
 test('device: Away on then off shows at once and is written to the cloud', async () => {
@@ -44,7 +44,6 @@ test('device: Away on then off shows at once and is written to the cloud', async
   Object.assign(data, { cspActive: 25, schedEnabled: true, schedOverride: 0, geofencingAway: false });
   const writes: unknown[] = [];
   const session = {
-    canWrite: true,
     data: async () => ({ ...data }),
     write: async (_: string, p: object) => void (writes.push(p), Object.assign(data, p)),
   } as unknown as CloudSession;

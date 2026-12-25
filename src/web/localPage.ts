@@ -14,6 +14,8 @@ export interface LocalPageData {
   storageDir: string;
   /** What the page shows about each thermostat now, without addresses and serial numbers. */
   status: () => unknown[];
+  /** Somebody is looking at the page now. */
+  watching?: () => void;
   /** The same moment with readable names, for other programs. */
   now: () => unknown[];
   /** Settings the page's texts depend on. */
@@ -166,6 +168,8 @@ export class LocalPage {
       case '/':
         return this.html(res);
       case '/page/status':
+        // A header of its own, so that no other website can send it. All it does is refresh values sooner, within limits.
+        if (req.headers['x-watching'] === '1') this.data.watching?.();
         return this.json(res, JSON.stringify(this.data.status()));
       case '/page/history':
         return this.json(res, await this.ask('history', p));
@@ -234,9 +238,9 @@ window.homebridge = (() => {
   const ask = { '/status': '/page/status', '/history': '/page/history', '/history-csv': '/page/csv' };
   const no = async () => { throw new Error('This page only shows information.'); };
   return { getPluginConfig: async () => [CONFIG], updatePluginConfig: no, savePluginConfig: no, toast: { success() {}, error() {} },
-    request: async (path, p) => {
+    request: async (path, { watching, ...p } = {}) => {
       if (!Object.hasOwn(ask, path)) return no();
-      const r = await fetch(ask[path] + '?' + new URLSearchParams(p || {}));
+      const r = await fetch(ask[path] + '?' + new URLSearchParams(p), watching ? { headers: { 'X-Watching': '1' } } : {});
       if (!r.ok) throw new Error(await r.text());
       return r.json();
     } };

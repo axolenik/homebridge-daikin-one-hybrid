@@ -3,10 +3,11 @@ import { HomebridgePluginUiServer, RequestError } from '@homebridge/plugin-ui-ut
 import { ThermostatDiscovery } from '../dist/local/discovery.js';
 import { LocalClient } from '../dist/local/localClient.js';
 import { CloudSession, probeLogin } from '../dist/cloud/cloudClient.js';
-import { DeviceStore, STORE_FILE } from '../dist/pairing.js';
+import { DeviceStore, STORE_FILE, WATCH_FILE } from '../dist/pairing.js';
 import { csvFor, historyFor } from '../dist/core/historyQuery.js';
 import { localPagePort } from '../dist/web/localPage.js';
 import { postReadings } from '../dist/core/historyPush.js';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const quiet = { info() {}, warn() {}, debug() {} };
@@ -18,7 +19,7 @@ class UiServer extends HomebridgePluginUiServer {
     this.onRequest('/test-local', ({ host, port }) => this.testLocal(host, port));
     this.onRequest('/sign-in', ({ email, password }) => this.signIn(email, password));
     this.onRequest('/cloud-status', ({ email, password }) => this.cloudStatus(email, password));
-    this.onRequest('/status', () => this.status());
+    this.onRequest('/status', (p) => this.status(p));
     this.onRequest('/history', (p) => this.history(p));
     this.onRequest('/history-csv', (p) => this.historyCsv(p));
     this.onRequest('/page-check', (p) => this.pageCheck(p));
@@ -39,24 +40,36 @@ class UiServer extends HomebridgePluginUiServer {
       const root = await c.getRoot();
       const info = await c.getInfo();
       return {
-        ok: true, host: host.trim(), name: info.name, model: root.model, firmware: root.firmware, ms: Date.now() - t0,
-        temp: info.spaceTemp, hum: info.spaceHum, mode: info.mode, state: info.state, units: info.tempUnits === 1 ? 'C' : 'F',
-        heat: info.heatSetpoint, cool: info.coolSetpoint,
+        ok: true,
+        host: host.trim(),
+        name: info.name,
+        model: root.model,
+        firmware: root.firmware,
+        ms: Date.now() - t0,
+        temp: info.spaceTemp,
+        hum: info.spaceHum,
+        mode: info.mode,
+        state: info.state,
+        units: info.tempUnits === 1 ? 'C' : 'F',
+        heat: info.heatSetpoint,
+        cool: info.coolSetpoint,
       };
     } catch (e) {
       return { ok: false, host: host.trim(), error: e.message };
     }
   }
 
-  /** Fresh sign-in check for the setup flow (tries both Daikin servers). */
+  /** Fresh sign-in check for the setup flow (Daikin's server only). */
   async signIn(email, password) {
     if (!email || !password) throw new RequestError('Enter your Daikin email and password', {});
     const r = await probeLogin(String(email), String(password));
-    return { ok: !!r.host, server: r.host, devices: r.devices, error: r.host ? undefined : r.error };
+    return { ok: r.ok, devices: r.devices, error: r.error };
   }
 
   /** What the plugin last saw on each thermostat: equipment, filter and service reminders, connection. */
-  async status() {
+  async status(p) {
+    // Somebody is looking: the plugin (another process) then refreshes the cloud values sooner, within its limits.
+    if (p?.watching) await writeFile(join(this.homebridgeStoragePath, WATCH_FILE), '').catch(() => {});
     const { status } = DeviceStore.read(join(this.homebridgeStoragePath, STORE_FILE));
     return Object.values(status);
   }
@@ -74,7 +87,10 @@ class UiServer extends HomebridgePluginUiServer {
   /** Is the local page answering on this port? Asks this computer only. */
   async pageCheck({ port } = {}) {
     try {
-      const r = await fetch(`http://127.0.0.1:${localPagePort(port)}/ping`, { redirect: 'error', signal: AbortSignal.timeout(2000) });
+      const r = await fetch(`http://127.0.0.1:${localPagePort(port)}/ping`, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(2000),
+      });
       return { ok: (await r.json()).app === 'homebridge-daikin-one-hybrid' };
     } catch {
       return { ok: false };
@@ -97,7 +113,7 @@ class UiServer extends HomebridgePluginUiServer {
     const s = new CloudSession({ email, password, storageDir: this.homebridgeStoragePath, log: quiet });
     try {
       const devices = await s.devices();
-      return { ok: true, server: s.activeHost, devices };
+      return { ok: true, devices };
     } catch (e) {
       return { ok: false, error: e.message };
     }

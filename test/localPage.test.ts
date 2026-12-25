@@ -71,13 +71,14 @@ const freePort = () =>
 const opened: LocalPage[] = [];
 after(() => opened.forEach((p) => p.stop()));
 
-async function open(dir = storage()) {
+async function open(dir = storage(), watching?: () => void) {
   const logs: string[] = [];
   const add = (m: string) => void logs.push(m);
   const page = new LocalPage(
     {
       storageDir: dir,
       pageFile: join(process.cwd(), 'homebridge-ui/public/index.html'),
+      watching,
       status: () => [{ name: 'Main Room' }],
       now: () => [{ thermostat: 'Main Room' }],
       config: () => ({ historyDays: 90, x: '</script><b>' }),
@@ -176,4 +177,19 @@ test('local page: a port already in use gives a warning, not a crash', async () 
   assert.equal(b.page.port, undefined);
   a.page.stop();
   assert.deepEqual([8590, 8590, 8590, 9000].join(), [undefined, 80, 'x', 9000].map(localPagePort).join());
+});
+
+test('local page: only the page itself can say that somebody is looking', async () => {
+  let n = 0;
+  const { page, port } = await open(storage(), () => n++);
+  await ask(port, '/page/status');
+  await ask(port, '/api/now', { headers: { 'X-Watching': '1' } });
+  assert.equal(n, 0);
+  assert.equal((await ask(port, '/page/status', { headers: { 'X-Watching': '1' } })).code, 200);
+  assert.equal(n, 1);
+  // Another website would need permission for the header, and gets none.
+  const asked = await ask(port, '/page/status', { method: 'OPTIONS', headers: { Origin: 'http://evil.example' } });
+  assert.equal(asked.code, 405);
+  assert.equal(asked.headers['access-control-allow-headers'], undefined);
+  page.stop();
 });
