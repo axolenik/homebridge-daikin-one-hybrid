@@ -185,6 +185,7 @@ export interface UnshownValues {
   outdoorFanTarget?: number;
   outdoorFanDemand?: number;
   outdoorFrequency?: number;
+  indoorHeatDemand?: number;
 }
 
 export interface CloudExtras {

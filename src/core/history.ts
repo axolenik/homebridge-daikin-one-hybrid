@@ -42,7 +42,8 @@ export interface HistoryRow {
   rf?: number;
   rt?: number;
   rd?: number;
-  rq?: number; // kept as Daikin sends them and shown nowhere: inverter current, outdoor fan current, target, demand, frequency
+  rq?: number;
+  rh?: number; // kept as Daikin sends them and shown nowhere: inverter current, outdoor fan current, target, demand, frequency; the air handler's own heat demand
   lc?: 0 | 1; // local connection held since the last row (only with a local connection set up)
   cc?: 0 | 1; // Daikin cloud answered since the last row; 0 rows hold only what the thermostat itself says
   // The units' own readings, saved to learn what is usual for this system. Temperatures °C.
@@ -264,7 +265,7 @@ export interface HourBucket {
 export interface HistoryStory {
   hours: HourBucket[];
   run: [number, number, number, number | null][]; // start, end, running code (no idle), outdoor °C at start
-  air: [number, number, number, string][]; // start, end, worst level (1..3), 'p' particles / 'v' chemicals / 'pv'
+  air: [number, number, number, string][]; // start, end, worst level (1..5), 'p' particles / 'v' chemicals / 'pv'
   set: [number, number, number | null, number | null][]; // time, mode, heat, cool °C: first reading, then each change
   hum: [number, number][]; // time, humidity target %: first reading, then each change
   low: [number, number, number, number][]; // airflow low against requested: start, end, worst level (1..2), lowest %

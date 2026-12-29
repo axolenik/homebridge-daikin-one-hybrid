@@ -30,6 +30,8 @@ interface Ctx {
   model?: string;
   firmware?: string;
   name?: string;
+  /** Daikin's cloud gave thermostat values for it at least once. */
+  confirmed?: boolean;
 }
 
 type PageDevice = { device: ThermostatDevice; acc: ThermostatAccessory };
@@ -55,17 +57,29 @@ export function isIgnored(
   });
 }
 
-/** The cached thermostat accessory for these details: same MAC, same cloud id, or the same uuid. */
+/** The cached thermostat accessory for these details: same uuid, same MAC, same cloud id, or the same address. */
 export function findCachedThermostat(
   cached: PlatformAccessory[],
   ctx: Ctx,
   uuid: string,
 ): PlatformAccessory | undefined {
-  return cached.find((a) => {
+  const thermostats = cached.filter((a) => {
     const c = a.context as Ctx & { partOf?: string; kind?: string };
-    if (c.partOf || c.kind === 'outdoor') return false;
+    return !c.partOf && c.kind !== 'outdoor';
+  });
+  const sure = thermostats.find((a) => {
+    const c = a.context as Ctx;
     return a.UUID === uuid || (!!ctx.mac && c.mac === ctx.mac) || (!!ctx.cloudId && c.cloudId === ctx.cloudId);
   });
+  if (sure || ctx.mac || !ctx.host) return sure;
+  // Added by address, and nothing else is known now (no MAC; the cloud did not answer at start-up): only when
+  // nothing matched for sure, the saved thermostat at that address is the same one, not a second thermostat.
+  return thermostats.find((a) => (a.context as Ctx).host === ctx.host);
+}
+
+/** Every name a thermostat's separate tiles can be filed under, the current one first. */
+export function partIds(ctx: Ctx, thermoUuid: string): string[] {
+  return [ctx.mac, ctx.cloudId, thermoUuid].filter((v): v is string => !!v);
 }
 
 /** Names used in the log, matching the settings screen. */
@@ -153,6 +167,7 @@ function readingOf(
     rt: x.unshown?.outdoorFanTarget,
     rd: x.unshown?.outdoorFanDemand,
     rq: x.unshown?.outdoorFrequency,
+    rh: x.unshown?.indoorHeatDemand,
   };
 }
 
@@ -225,6 +240,15 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
         } catch (e) {
           this.log.error(`Adding a found thermostat failed: ${(e as Error).message}`);
         }
+      });
+      let told = false;
+      this.discovery.on('problem', (e: Error) => {
+        if (told) return;
+        told = true;
+        this.log.warn(
+          `Searching the network for thermostats is not working (${e.message}). ` +
+            'Thermostats already known keep working; a new one can be added under "Manual thermostat addresses".',
+        );
       });
       this.discovery.start();
     }
@@ -672,6 +696,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       log: this.dlog,
       fastReads: this.fastReads,
       onLocalLost: () => this.discovery?.refresh(),
+      knownThermostat: !!(acc.context as Ctx).confirmed,
     });
     const uuid = acc.UUID;
     const handler = new ThermostatAccessory(this.api, acc, device, this.features, this.log, {
@@ -681,6 +706,7 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       faultSeen: () => this.store?.faultSeen(uuid),
       saveFaultSeen: (at) => this.store?.saveFaultSeen(uuid, at),
       partHost: (part, name, mode) => this.partHost(acc, part, name, mode),
+      cloudExpected: () => !!this.cloud,
     });
     const history = new HistoryLog(
       historyFile(this.api.user.storagePath(), uuid),
@@ -701,6 +727,11 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
       this.removeThermostat(accRef, false);
     });
     device.on('update', (s: typeof device.snap) => {
+      const known = accRef.context as Ctx;
+      if (!known.confirmed && s.cloudOk) {
+        known.confirmed = true;
+        this.persist(accRef);
+      }
       // One history row per cloud reading (about every 3 minutes), with the local values of that moment. While the
       // cloud does not answer: a row with the thermostat's own values, or one that only says both connections are lost.
       const now = Date.now();
@@ -749,8 +780,12 @@ export class DaikinOneHybridPlatform implements DynamicPlatformPlugin {
     name: string,
     mode: 'get' | 'drop' | 'peek',
   ): PlatformAccessory | undefined {
-    const id = (thermo.context as Ctx).mac ?? (thermo.context as Ctx).cloudId ?? thermo.UUID;
-    const uuid = this.api.hap.uuid.generate(`daikin-one-hybrid:${id}:${part}`);
+    // The tile made earlier is found under any name the thermostat had then (before its MAC or cloud id was
+    // known), so learning more about a thermostat never makes a second copy of its tiles.
+    const uuids = partIds(thermo.context, thermo.UUID).map((id) =>
+      this.api.hap.uuid.generate(`daikin-one-hybrid:${id}:${part}`),
+    );
+    const uuid = uuids.find((u) => this.cached.has(u)) ?? uuids[0];
     const cached = this.cached.get(uuid);
     if (mode === 'peek') return this.features.separateTiles ? cached : undefined;
     if (!this.features.separateTiles || mode === 'drop') {

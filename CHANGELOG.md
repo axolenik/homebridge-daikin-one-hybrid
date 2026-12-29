@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.4 (2026-12-28)
+Fixes asked for in the Homebridge review, and more of the same kind found while testing them:
+- An empty or cut-off answer from the Daikin cloud is now a failed reading. Before, a thermostat that only uses the
+  cloud could be taken for another Daikin product and removed from Apple Home. A thermostat that has answered once is
+  never removed for this reason, also after a restart. A broken thermostat list is an error too, not "0 thermostats".
+- After a change, the plugin remembers what it just sent. Before, a second change within about two seconds (heating
+  on, then a new temperature) could send the old mode again.
+- Homebridge restarting while the Daikin cloud is down no longer removes the Away and Schedule switches or the
+  Circulate Air speed, and no longer makes a second copy of a thermostat that was added by its address.
+- Separate tiles (Circulate Air, One Clean, Emergency Heat) are found again when the plugin learns more about a
+  thermostat (its MAC address or its Daikin account entry), so no second copy is made.
+- An empty answer from the thermostat's Local API is a failed reading: the last values stay and nothing is sent from it.
+- If the network search for thermostats cannot start (the mDNS port is taken or blocked), the plugin writes one
+  warning and carries on. Before, this could stop Homebridge.
+
+History chart:
+- Every line row (temperatures, humidity, particles, chemicals) runs from the highest reading of the period at the top
+  to the lowest at the bottom, with both numbers at the side. Particles and chemicals start at 0. When both would read
+  the same whole number, one decimal is shown.
+- The line rows have the same height (the inside temperature a taller one) and the same line thickness, with a
+  divider across the full width between them.
+- The set range stays inside the inside temperature row, and the humidity target is written under the row's name.
+- Very bad indoor air (Daikin's levels 4 and 5) is kept and shown as "Very high".
+
+Also:
+- History keeps one more value exactly as Daikin sends it, the indoor unit's heat demand. Like the other raw values
+  it stays in the history file and is shown nowhere.
+
 ## 0.4.3 (2026-12-25)
 - No change in how the plugin works. This is the first version published to npm automatically from the GitHub release
   (npm trusted publishing: built and tested on GitHub, no stored token).

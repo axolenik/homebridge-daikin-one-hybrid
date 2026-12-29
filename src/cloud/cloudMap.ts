@@ -109,13 +109,13 @@ export function cloudToCore(d: Json, name: string): CoreState | undefined {
 
 function aq(d: Json, side: 'Indoor' | 'Outdoor'): AirQuality | undefined {
   if (bool(d[`aq${side}Available`]) !== true) return undefined;
-  const level = cleanNumber(d[`aq${side}Level`], 0, side === 'Indoor' ? 3 : 5);
+  const level = cleanNumber(d[`aq${side}Level`], 0, 5);
   if (side === 'Indoor') {
     return {
       level,
-      particlesLevel: cleanNumber(d.aqIndoorParticlesLevel, 0, 3),
+      particlesLevel: cleanNumber(d.aqIndoorParticlesLevel, 0, 5),
       particles: count(d.aqIndoorParticlesValue),
-      vocLevel: cleanNumber(d.aqIndoorVOCLevel, 0, 3),
+      vocLevel: cleanNumber(d.aqIndoorVOCLevel, 0, 5),
       voc: count(d.aqIndoorVOCValue),
       score: count(d.aqIndoorValue),
     };
@@ -319,6 +319,7 @@ function unshown(d: Json): UnshownValues | undefined {
     outdoorFanTarget: raw(d.ctTargetODFanRPM),
     outdoorFanDemand: raw(d.ctOutdoorFanRequestedDemandPercentage),
     outdoorFrequency: raw(d.ctOutdoorFrequencyInPercent),
+    indoorHeatDemand: raw(d.ctAHHeatRequestedDemand),
   };
   return Object.values(u).some((v) => v !== undefined) ? u : undefined;
 }

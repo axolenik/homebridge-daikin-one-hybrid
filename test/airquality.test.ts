@@ -46,3 +46,11 @@ test('air filter reminder matches the app ("time to change air filter")', () => 
   assert.deepEqual(cloudToExtras(live).filter, { change: true, daysUsed: 678, daysLimit: 186 });
   assert.equal(cloudToExtras({}).filter, undefined);
 });
+
+test('a very bad indoor reading (level 4 or 5) is kept, not dropped', () => {
+  const x = cloudToExtras({ ...live, aqIndoorLevel: 5, aqIndoorParticlesLevel: 4, aqIndoorVOCLevel: 5 });
+  assert.equal(x.aqIndoor?.level, 5);
+  assert.equal(x.aqIndoor?.particlesLevel, 4); // One Clean Auto still sees it as bad
+  assert.equal(x.aqIndoor?.vocLevel, 5);
+  assert.equal(levelToHomeKit(x.aqIndoor!.level), 5); // HomeKit "Poor"
+});

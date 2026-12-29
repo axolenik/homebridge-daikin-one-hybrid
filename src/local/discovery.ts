@@ -47,7 +47,7 @@ export function parseService(
 
 /**
  * Continuous mDNS browser. Emits 'found' for every (re)announcement, so IP changes heal themselves.
- * Events: 'found' (FoundThermostat).
+ * Events: 'found' (FoundThermostat), 'problem' (Error: the network search could not start or stopped).
  */
 export class ThermostatDiscovery extends EventEmitter {
   private bonjour?: Bonjour;
@@ -56,8 +56,27 @@ export class ThermostatDiscovery extends EventEmitter {
 
   start(): void {
     if (this.bonjour) return;
-    this.bonjour = new Bonjour();
-    this.browse();
+    let bonjour: Bonjour | undefined;
+    try {
+      bonjour = new Bonjour(undefined, (e: Error) => this.emit('problem', e));
+      // When the mDNS port cannot be used, the library reports an 'error' that nothing listens to, and that
+      // would stop Homebridge. The search is optional: report it and carry on without it.
+      const mdns = (bonjour as unknown as { server?: { mdns?: EventEmitter } }).server?.mdns;
+      mdns?.on('error', (e: Error) => this.emit('problem', e));
+      this.bonjour = bonjour;
+      this.browse();
+    } catch (e) {
+      // Started half-way: close what was opened, so no socket or listener is left behind.
+      try {
+        this.browser?.stop();
+        bonjour?.destroy();
+      } catch {
+        /* nothing to close */
+      }
+      this.browser = undefined;
+      this.bonjour = undefined;
+      this.emit('problem', e as Error);
+    }
   }
 
   private browse(): void {

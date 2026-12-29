@@ -35,6 +35,10 @@ export class CloudError extends Error {
 
 type Json = Record<string, unknown>;
 
+/** A filled-in set of values. An empty or cut-off answer is `{}` here, and a list or plain text is not one either. */
+export const hasValues = (v: unknown): v is Json =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0;
+
 async function call(
   base: string,
   method: string,
@@ -113,7 +117,10 @@ class DaikinCloud {
   }
   async devices(t: Tokens): Promise<CloudDevice[]> {
     const r = await call(BASE, 'GET', '/devices', { token: t.access });
-    return (Array.isArray(r) ? r : []).map((d: Json) => ({
+    // An empty or cut-off answer is a failed reading, not an account without thermostats.
+    if (!Array.isArray(r)) throw new CloudError('GET /devices: empty or incomplete answer', 'transient');
+    const listed = r.filter((d): d is Json => hasValues(d) && !!asText(d.id));
+    return listed.map((d) => ({
       id: String(d.id),
       name: asText(d.name) || 'Thermostat',
       model: d.model as string,
@@ -121,7 +128,10 @@ class DaikinCloud {
     }));
   }
   async data(t: Tokens, id: string): Promise<Json> {
-    return (await call(BASE, 'GET', `/deviceData/${encodeURIComponent(id)}`, { token: t.access })) as Json;
+    const r = await call(BASE, 'GET', `/deviceData/${encodeURIComponent(id)}`, { token: t.access });
+    // A reading always has values. Without any, the answer was empty or broke off: a failed reading.
+    if (!hasValues(r)) throw new CloudError('GET /deviceData: empty or incomplete answer', 'transient');
+    return r;
   }
   async write(t: Tokens, id: string, patch: Json): Promise<void> {
     await call(BASE, 'PUT', `/deviceData/${encodeURIComponent(id)}`, { token: t.access, body: patch });

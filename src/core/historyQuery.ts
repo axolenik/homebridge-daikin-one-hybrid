@@ -67,7 +67,7 @@ export function periodOf(p: Period = {}, now = Date.now()): [number, number] {
  * days; longer periods use the hour totals and stretches in `story`, which are built from every reading.
  */
 /** The page gets what it shows: the values kept only for later checks stay on the server. */
-export const UNSHOWN_KEYS = ['ri', 'rf', 'rt', 'rd', 'rq'] as const;
+export const UNSHOWN_KEYS = ['ri', 'rf', 'rt', 'rd', 'rq', 'rh'] as const;
 function shown(r: HistoryRow): HistoryRow {
   const o = { ...r };
   for (const k of UNSHOWN_KEYS) delete o[k];

@@ -84,7 +84,12 @@ export class LocalClient {
     return this.enqueue(() => this.request('GET', '/') as Promise<LocalRoot>, false);
   }
   getInfo(): Promise<LocalInfo> {
-    return this.enqueue(() => this.request('GET', '/query/info') as Promise<LocalInfo>, false);
+    return this.enqueue(async () => {
+      const info = await this.request('GET', '/query/info');
+      // An empty answer (or one without the thermostat's own values) is a failed reading, never a state to show or send.
+      if (!isLocalInfo(info)) throw new LocalApiError('GET /query/info: empty or incomplete answer', true);
+      return info;
+    }, false);
   }
 
   /** Always send mode + both setpoints together: the device checks the Auto deadband against the full set. */
@@ -172,6 +177,13 @@ export class LocalClient {
     }
     return json;
   }
+}
+
+/** A reading with the values every change is built on: the mode, the room temperature and both set points. */
+export function isLocalInfo(v: unknown): v is LocalInfo {
+  if (!v || typeof v !== 'object') return false;
+  const i = v as Record<string, unknown>;
+  return ['mode', 'spaceTemp', 'heatSetpoint', 'coolSetpoint'].every((k) => Number.isFinite(i[k]));
 }
 
 export function localInfoToCore(i: LocalInfo): CoreState {

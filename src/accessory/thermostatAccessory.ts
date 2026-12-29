@@ -107,6 +107,8 @@ export class ThermostatAccessory {
       faultSeen?: () => number | undefined;
       saveFaultSeen?: (at: number) => void;
       partHost?: PartHost;
+      /** A Daikin login is set, so the cloud is expected even while it is not connected (e.g. down at start-up). */
+      cloudExpected?: () => boolean;
     },
   ) {
     this.partHost = autoOpts.partHost;
@@ -348,7 +350,9 @@ export class ThermostatAccessory {
     // One Clean is an air purifier since 0.1.0-dev.20 (Off / On / Auto). Drop the old tile.
     this.ensure(undefined, false, S.Switch, '', 'oneclean');
     // Opt-in, and only with the cloud (the Local API has neither).
-    const cloudSwitch = this.device.hasCloud;
+    // While the cloud is expected but not connected yet, x has no values: a switch that exists is kept (has),
+    // none is added. Only without a Daikin login are they taken away.
+    const cloudSwitch = this.device.hasCloud || this.cloudExpected();
     this.away = this.ensure(
       this.away,
       this.features.awaySwitch && cloudSwitch && (x.away !== undefined || has('away')),
@@ -541,7 +545,11 @@ export class ThermostatAccessory {
       s.getCharacteristic(C.Active).onSet((v) => this.setOneCleanActive(v === 1));
       s.getCharacteristic(C.TargetAirPurifierState).onSet((v) => this.setOneCleanAuto(v === 1));
     });
-    bind('fan:speed', this.device.hasCloud ? this.fan : undefined, () =>
+    // Also while the cloud is expected but not connected and the speed is still there (kept by renderSpeed): a
+    // change then gets an error like Away and Schedule do, instead of being taken and lost.
+    const speedShown =
+      this.device.hasCloud || (this.cloudExpected() && !!this.fan?.testCharacteristic(C.RotationSpeed));
+    bind('fan:speed', speedShown ? this.fan : undefined, () =>
       this.fan!.getCharacteristic(C.RotationSpeed).onSet((v) => {
         const n = Number(v);
         if (n <= 0) return; // 0 comes with "off", handled by Active
@@ -585,6 +593,7 @@ export class ThermostatAccessory {
   private renderSpeed(s: Svc, speed: number | undefined): void {
     const { C } = this;
     if (!this.device.hasCloud) {
+      if (this.cloudExpected()) return; // not connected yet: leave the speed as it is
       if (s.testCharacteristic(C.RotationSpeed)) s.removeCharacteristic(s.getCharacteristic(C.RotationSpeed));
       return;
     }
@@ -669,6 +678,9 @@ export class ThermostatAccessory {
   /** Apple's native humidity slider on the thermostat: Daikin's dehumidify (or humidify) target. */
   private humBound = false;
   private readonly partHost?: PartHost;
+  private cloudExpected(): boolean {
+    return this.autoOpts.cloudExpected?.() ?? false;
+  }
   private humTimer?: NodeJS.Timeout;
   private readonly bornAt = Date.now();
   private renderHumidity(h: HumidityTarget | undefined): void {

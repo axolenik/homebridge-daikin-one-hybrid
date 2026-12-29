@@ -1,6 +1,6 @@
 import { FAST_MS, FastReads } from './fastReads.js';
 import { EventEmitter } from 'node:events';
-import { CloudError, CloudSession } from '../cloud/cloudClient.js';
+import { CloudError, CloudSession, hasValues } from '../cloud/cloudClient.js';
 import {
   cloudToCore,
   cloudToExtras,
@@ -38,6 +38,8 @@ export interface DeviceOptions {
   log: DeviceLog;
   /** Called when the local connection is lost, so discovery can look for a new IP. */
   onLocalLost?: () => void;
+  /** It answered as a Daikin ONE thermostat before (also before a restart): never take it for another product. */
+  knownThermostat?: boolean;
 }
 
 const LOCAL_FAILS_BEFORE_DOWN = 3;
@@ -83,9 +85,12 @@ export class ThermostatDevice extends EventEmitter {
   private localPolling = false;
   /** Daikin's cloud says the thermostat itself is offline (no power or no Wi-Fi). */
   private cloudSaysOffline = false;
+  /** The cloud gave thermostat values at least once. */
+  private cloudSeen: boolean;
 
   constructor(private o: DeviceOptions) {
     super();
+    this.cloudSeen = !!o.knownThermostat;
     this.localPollMs = Math.max(5000, o.localPollMs ?? 10_000);
     this.cloudPollMs = Math.max(180_000, o.cloudPollMs ?? 180_000);
     this.fastReads = o.fastReads ?? new FastReads();
@@ -263,11 +268,16 @@ export class ThermostatDevice extends EventEmitter {
     try {
       const raw = await c.session.data(c.deviceId);
       if (this.lastCloudWrite >= asked) return; // from before a change; the change brings its own reading
-      this.cloudRaw = raw;
-      if (!isThermostatData(this.cloudRaw)) {
+      // An empty answer is a failed reading. Only a filled-in answer without any thermostat value, from a device
+      // that never gave one, is another Daikin product.
+      if (!hasValues(raw)) throw new CloudError('empty or incomplete answer', 'transient');
+      if (!isThermostatData(raw)) {
+        if (this.cloudSeen) throw new CloudError('answer without thermostat values', 'transient');
         this.emit('unsupported');
         return;
       }
+      this.cloudSeen = true;
+      this.cloudRaw = raw;
       this.snap.extras = cloudToExtras(this.cloudRaw);
       this.snap.extrasUpdatedAt = Date.now();
       if (Date.now() >= this.ignoreCloudCoreUntil) this.cloudCore = cloudToCore(this.cloudRaw, c.name);
@@ -432,6 +442,8 @@ export class ThermostatDevice extends EventEmitter {
         this.o.log.debug(
           `${this.label}: local write ok (mode ${mode}, heat ${sp.heat}, cool ${sp.cool}${req.fan !== undefined ? `, fan ${req.fan}` : ''})`,
         );
+        // The next change is built on these values: it must not send the old mode or temperatures again.
+        this.remember({ mode, heatSetpoint: sp.heat, coolSetpoint: sp.cool, fan: req.fan }, 'local');
         setTimeout(() => {
           this.holdCoreUntil = 0;
           void this.pollLocal(); // confirm what the thermostat accepted
@@ -476,18 +488,29 @@ export class ThermostatDevice extends EventEmitter {
     Object.assign(this.cloudRaw, patch);
     this.holdCoreUntil = 0;
     this.ignoreCloudCoreUntil = Date.now() + CLOUD_WRITE_STALE_MS;
-    this.cloudCore = {
-      ...(this.cloudCore ?? base),
+    const sent = {
       mode,
       ...(wantsTemp && !away ? { heatSetpoint: save.heat, coolSetpoint: save.cool } : {}),
-      ...(req.fan !== undefined ? { fan: req.fan } : {}),
+      fan: req.fan,
     };
+    this.cloudCore ??= base;
+    this.remember(sent, 'cloud');
+    this.remember(sent, 'local'); // the thermostat has it too; the next local change starts from it
     if (wantsTemp && away && this.snap.core) {
       // Apple Home shows the Away temperatures that are still in use, not the saved Home one.
       this.snap.core = { ...this.snap.core, heatSetpoint: base.heatSetpoint, coolSetpoint: base.coolSetpoint };
       this.notify();
     }
     setTimeout(() => void this.pollCloud(), CLOUD_WRITE_STALE_MS + 1000);
+  }
+
+  /** Keep what was just sent as the stored values of one connection, until its next reading. */
+  private remember(sent: Pick<ControlRequest, 'mode' | 'heatSetpoint' | 'coolSetpoint' | 'fan'>, where: Source): void {
+    const core = where === 'local' ? this.localCore : this.cloudCore;
+    if (!core) return;
+    const next = { ...core, ...stripUndefined(sent) };
+    if (where === 'local') this.localCore = next;
+    else this.cloudCore = next;
   }
 
   /**

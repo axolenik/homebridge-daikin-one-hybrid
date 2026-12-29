@@ -18,6 +18,7 @@ test('the outdoor unit values kept for later checks are read as Daikin sends the
     ctTargetODFanRPM: 59,
     ctOutdoorFanRequestedDemandPercentage: 83,
     ctOutdoorFrequencyInPercent: 50,
+    ctAHHeatRequestedDemand: 40,
   });
   assert.deepEqual(x.unshown, {
     inverterCurrent: 9,
@@ -25,6 +26,7 @@ test('the outdoor unit values kept for later checks are read as Daikin sends the
     outdoorFanTarget: 59,
     outdoorFanDemand: 83,
     outdoorFrequency: 50,
+    indoorHeatDemand: 40,
   });
 });
 
@@ -51,6 +53,7 @@ test('they stay in the history file and reach neither the page, the JSON reading
     rt: 93,
     rd: 94,
     rq: 95,
+    rh: 96,
   }));
   writeFileSync(historyFile(dir, 'u1'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
   const page = historyFor(dir, { days: 1 });
@@ -60,6 +63,6 @@ test('they stay in the history file and reach neither the page, the JSON reading
     JSON.stringify(page) +
     JSON.stringify(readingsFor(dir, { days: 1 })) +
     JSON.stringify(csvFor(dir, { uuid: 'u1', days: 1 }));
-  assert.doesNotMatch(out, /\b9[1-5]\b/);
-  assert.match(readFileSync(historyFile(dir, 'u1'), 'utf8'), /"ri":91.*"rq":95/);
+  assert.doesNotMatch(out, /\b9[1-6]\b/);
+  assert.match(readFileSync(historyFile(dir, 'u1'), 'utf8'), /"ri":91.*"rq":95.*"rh":96/);
 });

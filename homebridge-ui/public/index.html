@@ -793,7 +793,7 @@
       if (l && a - l.b < 15 * 60000) { l.b = b; l.lvl = Math.max(l.lvl, lvl); l.min += (b - a) / 60000; l.which = [...new Set(l.which + which)].sort().join(''); }
       else air.push({ a, b, lvl, which, min: (b - a) / 60000 });
     }
-    for (const x of air) if (inside(x.a, x.b)) ev.push({ cat: 'air', a: x.a, b: x.b, color: AIRC[x.lvl], text: `Air ${LEVEL[x.lvl].toLowerCase()}`, detail: AIRWHY[x.which] || '', len: dur(x.min) });
+    for (const x of air) if (inside(x.a, x.b)) ev.push({ cat: 'air', a: x.a, b: x.b, color: AIRC[Math.min(3, x.lvl)], text: `Air ${LEVEL[Math.min(3, x.lvl)].toLowerCase()}`, detail: AIRWHY[x.which] || '', len: dur(x.min) });
     for (const [a, b, lvl, p] of sto.low || []) if (inside(a, b)) ev.push({ cat: 'sys', a, b, color: FLOW[lvl][1], text: `Airflow ${FLOW[lvl][0].toLowerCase()}`, detail: `down to ${p}% of requested`, len: dur((b - a) / 60000) });
     for (const [a, b, kind, text] of sto.flags || []) {
       if (!inside(a, b)) continue;
@@ -864,42 +864,42 @@
     const legend = (items) => `<div class="legend">${items.map((q) => (typeof q === 'string' ? `<span>${q}</span>` : `<span><i class="key${q[2] ? ` ${q[2]}` : ''}" style="${q[2] === 'dots' ? `color:${q[0]}` : `background:${q[0]}`}"></i>${q[1]}</span>`)).join('')}</div>`;
 
     // 1. Temperature. The inside line takes the colour of what the system was doing at that moment.
-    const scale = (vals, top, hh, min, f = F) => { let lo = Math.floor(Math.min(...vals)) - 1, hi = Math.ceil(Math.max(...vals)) + 1; while (hi - lo < min) { lo--; hi++; } return { lo, hi, top, hh, y: (c) => top + (1 - (f(c) - lo) / (hi - lo)) * hh }; };
-    const grid = (s, count, u = '°') => { const step = [1, 2, 5, 10, 20, 50, 100].find((q) => (s.hi - s.lo) / q <= count) || 100; let o = '';
-      for (let v = Math.ceil(s.lo / step) * step; v <= s.hi; v += step) { const yy = s.top + (1 - (v - s.lo) / (s.hi - s.lo)) * s.hh; o += `<line x1="${L}" x2="${L + PW}" y1="${n1(yy)}" y2="${n1(yy)}" class="g"/><text x="${X0 - 7}" y="${n1(yy + 4)}" class="ax" text-anchor="end">${v}${u}</text>`; } return o; };
-    const ends = (vals, s, u) => { if (!vals.length) return ''; const hi = Math.max(...vals), lo = Math.min(...vals), Y = (v) => s.top + (1 - (v - s.lo) / (s.hi - s.lo)) * s.hh;
-      return (Y(lo) - Y(hi) < 13 ? [hi] : [hi, lo]).map((v) => `<line x1="${L}" x2="${L + PW}" y1="${n1(Y(v))}" y2="${n1(Y(v))}" class="g"/><text x="${X0 - 7}" y="${n1(Y(v) + 4)}" class="ax" text-anchor="end">${Math.round(v)}${u}</text>`).join(''); };
+    // Every line row runs from the lowest reading of the period at the bottom to the highest at the top. The readings alone decide it:
+    // set points and targets do not stretch a row. A value that never changed is drawn as one line across the middle.
+    const tight = (vals, top, hh, f = F) => { let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1e-6) { lo -= 1; hi += 1; } return { lo, hi, top, hh, y: (c) => top + (1 - (f(c) - lo) / (hi - lo)) * hh }; };
+    const ends = (vals, s, u) => { if (!vals.length) return ''; const hi = Math.max(...vals), lo = Math.min(...vals), fine = hi - lo > 1e-6 && Math.round(hi) === Math.round(lo), Y = (v) => s.top + (1 - (v - s.lo) / (s.hi - s.lo)) * s.hh;
+      return (Y(lo) - Y(hi) < 13 ? [hi] : [hi, lo]).map((v) => `<text x="${X0 - 7}" y="${n1(Y(v) + 4)}" class="ax" text-anchor="end">${fine ? v.toFixed(1) : Math.round(v)}${u}</text>`).join(''); };
     const lineOf = (get, yf, col, w) => { let o = '', cur = null; rows.forEach((r, i) => { const n = rows[i + 1], c = col(r);
       if (!num(get(r))) { if (cur) o += cur.d + '"/>'; cur = null; return; }
       if (!cur || cur.c !== c) { if (cur) o += cur.d + '"/>'; cur = { c, d: `<path fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" d="M${n1(x(r.t))},${n1(yf(get(r)))}` }; }
       if (n && num(get(n)) && n.t - r.t <= GAP) cur.d += `L${n1(x(n.t))},${n1(yf(get(n)))}`; else { o += cur.d + '"/>'; cur = null; } }); return o; };
     const last = (get, yf, col, ny, fmt = fT) => { const r = [...rows].reverse().find((q) => num(get(q))); if (!r) return ''; const cy = yf(get(r));
       return `<circle cx="${n1(x(r.t))}" cy="${n1(cy)}" r="4.5" fill="${col}" stroke="var(--card)" stroke-width="2"/><text x="${W}" y="${n1(ny)}" class="val" text-anchor="end">${fmt(get(r))}</text>`; };
-    const inV = rows.flatMap((r) => [r.it, ...setOf(r)]).filter(num).map(F), outV = rows.map((r) => r.ot).filter(num).map(F);
-    const huV = rows.flatMap((r) => [r.ih, r.ht]).filter(num), hum = rows.some((r) => num(r.ih)), hoV = rows.map((r) => r.oh).filter(num);
+    const inV = rows.map((r) => r.it).filter(num).map(F), outV = rows.map((r) => r.ot).filter(num).map(F);
+    const huV = rows.map((r) => r.ih).filter(num), hum = rows.some((r) => num(r.ih)), hoV = rows.map((r) => r.oh).filter(num);
     // Groups, top to bottom: Temperature, Humidity, System, Air, Connection. Every row stays, also on days it did not run.
     const vis = ([a, b]) => b > from && a < dayEnd, runOf = (c) => sto.run.filter((q) => q[2] === c && vis(q));
     const flagRows = [['away', 'Away', 'var(--away)'], ['fault', 'Fault', 'var(--bad2)']].map(([k, ...o]) => [(sto.flags || []).filter((q) => q[2] === k && vis(q)), ...o]).filter(([f]) => f.length);
     const hasFlow = rows.some((r) => num(r.af)), flowOk = rows.some((r) => num(r.ap)), backup = runOf(8).length > 0;
     const airCh = [['pl', 'pv', 'Particles'], ['vl', 'vv', 'Chemicals']].filter(([l]) => rows.some((r) => num(r[l])));
     const hasOC = runs.length > 0 || rows.some((r) => num(r.oc)), hasConn = rows.some((r) => num(r.lc) || num(r.cc));
-    const nSys = 4 + (backup ? 1 : 0) + (hasFlow ? 1 : 0) + flagRows.length, HEAD = 14, EX = 10, AIRGAP = 10; // AIRGAP: fixed room so one row's 0 and the next row's top number never touch
+    const nSys = 4 + (backup ? 1 : 0) + (hasFlow ? 1 : 0) + flagRows.length, HEAD = 14, EX = 10, AIRGAP = 10, HI = 124, HO = 44; // AIRGAP: fixed room so one row's 0 and the next row's top number never touch
     /** Where everything sits for a scale k. Group names and the space around them keep their size; the rest scales. */
     const lay = (k) => { const G = 22 * k, STEP = 27 * k, LH = 18 * k, q = { STEP, LH, air: [] }; let y = 10 + HEAD;
-      q.si = y; y += 124 * k; if (outV.length) { q.d1 = y + G / 2; y += G; q.so = y; y += 50 * k; }
-      if (hum) { q.dH = y + (G + EX) / 2; y += G + EX; q.sh = y; y += 44 * k; }
-      if (hoV.length) { const g = G + (hum ? 0 : EX); q[hum ? 'd2' : 'dH'] = y + g / 2; y += g; q.sq = y; y += 44 * k; }
+      q.si = y; y += HI * k; if (outV.length) { q.d1 = y + G / 2; y += G; q.so = y; y += HO * k; }
+      if (hum) { q.dH = y + (G + EX) / 2; y += G + EX; q.sh = y; y += HO * k; }
+      if (hoV.length) { const g = G + (hum ? 0 : EX); q[hum ? 'd2' : 'dH'] = y + g / 2; y += g; q.sq = y; y += HO * k; }
       q.dS = y + (20 * k + EX) / 2; y += 20 * k + EX; q.sys = y; y += nSys * STEP - (STEP - LH);
       if (airCh.length || hasOC) { q.dA = y + (9 * k + EX + 4) / 2; y += 9 * k + EX + 4;
-        for (let i = 0; i < airCh.length; i++) { q.air.push(y); y += 40 * k + (i < airCh.length - 1 ? 12 * k + AIRGAP : hasOC ? 12 * k + 6 : 0); }
+        for (let i = 0; i < airCh.length; i++) { q.air.push(y); y += HO * k + (i < airCh.length - 1 ? 12 * k + AIRGAP : hasOC ? 12 * k + 6 : 0); }
         if (hasOC) { q.oc = y; y += LH; } }
       if (hasConn) { q.dC = y + (9 * k + EX) / 2; y += 9 * k + EX; q.conn = y; y += LH; }
       q.bottom = y + 6; return q; };
     // One scale for every height, so on the local page the whole chart fits the window. 1 is the settings window's size.
     const fx = lay(0).bottom, vr = lay(1).bottom - fx, full = Math.round(fx / 0.57 + vr);
     const k = wide ? Math.min(2, Math.max(0.57, ((st.fitH || 440) - 40 - fx) / vr)) : 0.85, P = lay(k), LH = P.LH, STEP = P.STEP;
-    const si = scale(inV.length ? inV : [70, 75], P.si, 124 * k, 6), so = outV.length ? scale(outV, P.so, 50 * k, 6) : null;
-    const sh = hum ? scale(huV, P.sh, 44 * k, 10, (v) => v) : null, sq = hoV.length ? scale(hoV, P.sq, 44 * k, 10, (v) => v) : null;
+    const si = tight(inV.length ? inV : [70, 75], P.si, HI * k), so = outV.length ? tight(outV, P.so, HO * k) : null;
+    const sh = hum && huV.length ? tight(huV, P.sh, HO * k, (v) => v) : null, sq = hoV.length ? tight(hoV, P.sq, HO * k, (v) => v) : null;
     const pc = (v) => `${Math.round(v)}%`;
     // A line across the whole width between the groups, with the group's name on it; a short one between the rows of a group.
     const divide = (y) => `<line x1="0" x2="${W}" y1="${Math.round(y) + 0.5}" y2="${Math.round(y) + 0.5}" class="div"/>`;
@@ -907,19 +907,20 @@
     const side = (y) => seg(0, X0, y) + seg(X1, W, y);
     const head = (y, name) => divide(y) + `<text x="0" y="${Math.round(y) + 4.5}" class="gh">${name}</text>`;
     const name = (y, n, sub) => `<text x="0" y="${n1(y)}" class="lb">${n}${sub ? `<tspan class="ax" dx="7">${sub}</tspan>` : ''}</text>`;
+    const lastHt = [...rows].reverse().find((r) => num(r.ht))?.ht;
     const avg = agg(sto.hours).avg, av = (v, txt) => (v === undefined ? '' : `Avg ${txt(v)}`);
-    let t = `<text x="0" y="14" class="gh">Temperature</text>` + grid(si, k < 0.85 ? 4 : 5) + name(si.top + 12, 'Inside', av(avg.it, fT)) + (so ? side(P.d1) + ends(outV, so, '°') + name(so.top + 12, 'Outside', av(avg.ot, fT)) : '')
-      + (P.dH === undefined ? '' : head(P.dH, 'Humidity')) + (hum ? ends(rows.map((r) => r.ih).filter(num), sh, '%') + name(sh.top + 12, 'Inside', av(avg.ih, pc)) : '')
-      + (sq ? (P.d2 === undefined ? '' : side(P.d2)) + ends(hoV, sq, '%') + name(sq.top + 12, 'Outside', av(avg.oh, pc)) : '') + head(P.dS, 'System');
+    let t = `<text x="0" y="14" class="gh">Temperature</text>` + ends(inV, si, '°') + name(si.top + 12, 'Inside', av(avg.it, fT)) + (so ? divide(P.d1) + ends(outV, so, '°') + name(so.top + 12, 'Outside', av(avg.ot, fT)) : '')
+      + (P.dH === undefined ? '' : head(P.dH, 'Humidity')) + (sh ? ends(huV, sh, '%') + name(sh.top + 12, 'Inside', av(avg.ih, pc)) + (num(lastHt) ? `<text x="0" y="${n1(sh.top + 26)}" class="ax">Target ${pc(lastHt)}</text>` : '') : '')
+      + (sq ? (P.d2 === undefined ? '' : divide(P.d2)) + ends(hoV, sq, '%') + name(sq.top + 12, 'Outside', av(avg.oh, pc)) : '') + head(P.dS, 'System');
     let band = null; const bands = [];
     rows.forEach((r, i) => { const [a, b] = setOf(r); if (!num(a) && !num(b)) { band = null; return; }
       if (band && band.a === a && band.b === b && r.t <= band.t1) band.t1 = end(i); else bands.push(band = { a, b, t0: r.t, t1: end(i) }); });
-    t += bands.map((q) => { const y0 = num(q.b) ? si.y(q.b) : si.top, y1 = num(q.a) ? si.y(q.a) : si.top + 124 * k; return `<rect x="${n1(x(q.t0))}" y="${n1(y0)}" width="${n1(Math.max(1, x(q.t1) - x(q.t0)))}" height="${n1(Math.max(1, y1 - y0))}" fill="var(--band)"/>`; }).join('');
+    t += bands.map((q) => { const cl = (v) => Math.min(si.top + HI * k, Math.max(si.top, v)), y0 = num(q.b) ? cl(si.y(q.b)) : si.top, y1 = num(q.a) ? cl(si.y(q.a)) : si.top + HI * k; if (y1 - y0 < 0.5) return ''; return `<rect x="${n1(x(q.t0))}" y="${n1(y0)}" width="${n1(Math.max(1, x(q.t1) - x(q.t0)))}" height="${n1(Math.max(1, y1 - y0))}" fill="var(--band)"/>`; }).join('');
     // The inside line takes the colour of what the system was doing at that moment.
     const inCol = (r) => (SYS[r.run] && r.run !== 4 ? r.run : 0), inCols = [...new Set(rows.filter((r) => num(r.it)).map(inCol))];
-    t += lineOf((r) => r.it, si.y, (r) => (inCol(r) ? SYS[r.run][1] : 'var(--ink)'), 2.5) + last((r) => r.it, si.y, 'var(--ink)', si.top + 13);
+    t += lineOf((r) => r.it, si.y, (r) => (inCol(r) ? SYS[r.run][1] : 'var(--ink)'), 2) + last((r) => r.it, si.y, 'var(--ink)', si.top + 13);
     if (so) t += lineOf((r) => r.ot, so.y, () => 'var(--mute)', 2) + last((r) => r.ot, so.y, 'var(--mute)', so.top + 13);
-    if (hum) t += `<g stroke-dasharray="2 5">${lineOf((r) => r.ht, sh.y, () => 'var(--dry)', 2)}</g>` + lineOf((r) => r.ih, sh.y, () => 'var(--mute)', 2) + last((r) => r.ih, sh.y, 'var(--mute)', sh.top + 13, pc);
+    if (sh) t += `<g stroke-dasharray="2 5">${lineOf((r) => (num(r.ht) && r.ht >= sh.lo && r.ht <= sh.hi ? r.ht : undefined), sh.y, () => 'var(--dry)', 2)}</g>` + lineOf((r) => r.ih, sh.y, () => 'var(--mute)', 2) + last((r) => r.ih, sh.y, 'var(--mute)', sh.top + 13, pc);
     if (sq) t += lineOf((r) => r.oh, sq.y, () => 'var(--mute)', 2) + last((r) => r.oh, sq.y, 'var(--mute)', sq.top + 13, pc);
 
     // Rows: a pale track only where something was recorded, then the coloured stretches.
@@ -946,13 +947,17 @@
     let lo = lanes(list, P.sys);
 
     // Air: the sensor's own numbers as lines, coloured by Daikin's level. The scale is Daikin's, without a unit.
+    // Each row runs from 0 (none detected) at the bottom up to the highest reading of the period at the top.
+    const airScale = (vals, top, hh) => { const hi = Math.max(1, ...vals); return { lo: 0, hi, top, hh, y: (v) => top + (1 - v / hi) * hh }; };
+    const airEnds = (vals, s) => { if (!vals.length) return ''; const hi = Math.max(...vals), y0 = s.y(0), mark = (v, gy, ty) => `<text x="${X0 - 7}" y="${n1(ty + 4)}" class="ax" text-anchor="end">${Math.round(v)}</text>`;
+      return (hi > 0 ? mark(hi, s.y(hi), Math.min(s.y(hi), y0 - 13)) : '') + mark(0, y0, y0); };
     if (P.dA !== undefined) lo += head(P.dA, 'Air');
-    airCh.forEach(([lk, vk, nm], i) => { const top = P.air[i], hh = 40 * k, vals = rows.map((r) => r[vk]).filter(num), hi = Math.max(100, ...vals), s = { lo: 0, hi, top, hh, y: (v) => top + (1 - v / hi) * hh };
+    airCh.forEach(([lk, vk, nm], i) => { const top = P.air[i], hh = HO * k, vals = rows.map((r) => r[vk]).filter(num), s = airScale(vals, top, hh);
       const l = levels(lk), bad = len(l), whole = len(spans((r) => num(r[lk]))), lastR = [...rows].reverse().find((r) => num(r[vk]));
-      lo += (i ? side(top - (12 * k + AIRGAP) / 2) : '') + ends(vals.length ? [hi, 0] : [], s, '') + name(top + 12, nm) + (whole ? `<text x="0" y="${n1(top + 26)}" class="ax">${bad ? Math.min(99, Math.round(100 * (1 - bad / whole))) : 100}% clean</text>` : '')
+      lo += (i ? divide(top - (12 * k + AIRGAP) / 2) : '') + airEnds(vals, s) + name(top + 12, nm) + (whole ? `<text x="0" y="${n1(top + 26)}" class="ax">${bad ? Math.min(99, Math.round(100 * (1 - bad / whole))) : 100}% clean</text>` : '')
         + lineOf((r) => r[vk], s.y, (r) => AIRC[Math.min(3, r[lk] ?? 0)], 2) + last((r) => r[vk], s.y, AIRC[Math.min(3, lastR?.[lk] ?? 0)], top + 13, (v) => String(v)); });
     const rr = runs.map((r) => [r.start, r.end + P3, 'var(--oneclean)']).filter(vis);
-    if (hasOC) lo += (airCh.length ? side(P.oc - 6 * k - 1) : '') + lanes([{ name: 'One Clean', base: track, parts: rr, total: durS(len(rr)) }], P.oc);
+    if (hasOC) lo += (airCh.length ? divide(P.oc - 6 * k - 1) : '') + lanes([{ name: 'One Clean', base: track, parts: rr, total: durS(len(rr)) }], P.oc);
 
     // Connection: green while both held, a colour for what was lost, grey where nothing was recorded.
     const lost = [];
