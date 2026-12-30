@@ -50,9 +50,9 @@ There are three Homebridge plugins for Daikin ONE thermostats. As of December 20
 - Choose **Daikin ONE Hybrid** (this plugin) if you want control that keeps working when the internet is down, and also
   want the things only the Daikin cloud has: air quality, One Clean, filter life, fault alerts and history. It is the only
   one of the three that uses the local connection and the Daikin cloud at the same time, and it switches to the cloud by
-  itself if the thermostat stops answering locally.
+  itself if the thermostat stops answering locally. Certified by Homebridge since December 2026.
 - Choose [homebridge-daikin-oneplus](https://github.com/jeffschubert/homebridge-daikin-oneplus) if you want the
-  longest-established plugin, already verified by Homebridge. It runs in cloud mode or local mode, one at a time. It has
+  longest-established plugin. It is verified by Homebridge too. It runs in cloud mode or local mode, one at a time. It has
   idle and dehumidify switches and more formats for sending readings to a server.
 - Choose [homebridge-daikin-one-local](https://github.com/weijianw/homebridge-daikin-one-local) (0.1.8) if you want the
   smallest setup: a basic thermostat on your home network with no Daikin account. It handles one thermostat, you type its
@@ -77,7 +77,7 @@ published code (December 2026).
 | Away and Schedule switches | Yes (optional, new) | Yes |
 | Emergency Heat, Circulate Air speed | Yes | Yes |
 | Read-only state accessories | Heating, Cooling, Fan Running | Those plus idle and dehumidify |
-| Verified by Homebridge | Review requested | Yes |
+| Certified by Homebridge | Yes (December 2026) | Yes |
 
 Something out of date? Please [open an issue](https://github.com/axolenik/homebridge-daikin-one-hybrid/issues/new/choose).
 
