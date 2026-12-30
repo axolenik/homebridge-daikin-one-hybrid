@@ -3,6 +3,7 @@
 # Daikin ONE Hybrid for Homebridge
 
 [![npm](https://img.shields.io/npm/v/homebridge-daikin-one-hybrid)](https://www.npmjs.com/package/homebridge-daikin-one-hybrid)
+[![certified-by-homebridge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/homebridge-daikin-one-hybrid.json&style=flat&logo=homebridge&logoColor=white&label=)](https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge)
 [![Tests](https://github.com/axolenik/homebridge-daikin-one-hybrid/actions/workflows/test.yml/badge.svg)](https://github.com/axolenik/homebridge-daikin-one-hybrid/actions/workflows/test.yml)
 [![License](https://img.shields.io/npm/l/homebridge-daikin-one-hybrid)](LICENSE)
 
