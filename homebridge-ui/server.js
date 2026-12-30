@@ -62,7 +62,7 @@ class UiServer extends HomebridgePluginUiServer {
   /** Fresh sign-in check for the setup flow (Daikin's server only). */
   async signIn(email, password) {
     if (!email || !password) throw new RequestError('Enter your Daikin email and password', {});
-    const r = await probeLogin(String(email), String(password));
+    const r = await probeLogin(String(email), String(password), this.homebridgeStoragePath);
     return { ok: r.ok, devices: r.devices, error: r.error };
   }
 

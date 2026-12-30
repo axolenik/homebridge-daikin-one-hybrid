@@ -59,7 +59,7 @@ There are three Homebridge plugins for Daikin ONE thermostats. As of December 20
 
 ## Compared with homebridge-daikin-oneplus
 [homebridge-daikin-oneplus](https://github.com/jeffschubert/homebridge-daikin-oneplus) is the longer-established plugin for
-these thermostats and is Verified by Homebridge. This compares its version 4.3.0 with this plugin's 0.4.4, from its README and
+these thermostats and is Verified by Homebridge. This compares its version 4.3.0 with this plugin's 0.4.5, from its README and
 published code (December 2026).
 
 | | Daikin ONE Hybrid | homebridge-daikin-oneplus |
@@ -178,7 +178,7 @@ appears only when Daikin itself reports an airflow fault. Normal airflow doesn't
 work harder to keep the air moving. Shown only on systems that report it.
 
 ## Configuration
-Everything is set on the plugin's settings screen. For reference, the options in `config.json`:
+Almost everything is set on the plugin's settings screen; `discovery` and `features.cloudNoResponse` are set in `config.json` only. For reference, the options in `config.json`:
 
 | Option | Default | What it does |
 |---|---|---|
@@ -186,9 +186,10 @@ Everything is set on the plugin's settings screen. For reference, the options in
 | `discovery` | `true` | Find thermostats on the network automatically. |
 | `devices` | – | Thermostats to add by address: `host` (IP or hostname), `port` (default 80), `cloudName` (its name in the Daikin app, if different). |
 | `ignore` | – | Thermostats to leave out of Apple Home (for example another home on the same Daikin account): name, IP address or MAC address. |
-| `localPollSeconds` | `10` | How often the thermostat is read locally (5–300 seconds). |
-| `autoGapF` | thermostat's | Minimum gap between heat and cool in Auto: 3, 4 or 5 °F. |
-| `features.fan` | `true` | Circulate Air fan. |
+| `localPollSeconds` | `10` | How often the thermostat is read locally (5–300 seconds). A change from Apple Home is built on the last reading, so with a long setting a change made at the wall within that time can be put back by it; 10 is recommended. |
+| `autoGapF` | thermostat's | Minimum gap between heat and cool in Auto: 3, 4 or 5 °F. Not set: the thermostat's own setting is kept. |
+| `humidityGap` | thermostat's | Distance kept between the humidify and dehumidify targets: 5 or 10 %. Not set: the smallest distance the thermostat reports. Never less than that. The Daikin app always keeps 10 % and has no setting for it. |
+| `features.fan` | off | Circulate Air fan. A tile made by a version before 0.4.5 stays until you set this to `false`. |
 | `features.emergencyHeatSwitch` | `true` | Emergency Heat switch (heat pumps with backup heat). |
 | `features.outdoorSensors` | `true` | Outdoor temperature and humidity (cloud). |
 | `features.airQuality` | `true` | Indoor and outdoor air quality (cloud). |
@@ -201,6 +202,7 @@ Everything is set on the plugin's settings screen. For reference, the options in
 | `features.scheduleSwitch` | `false` | Schedule switch (cloud). Off while a hold or Away is active; on returns to the schedule. |
 | `features.resumeAfterAway` | `false` | Turning Away off also returns to the schedule. |
 | `features.stateSensors` | `false` | Read-only Heating, Cooling and Fan Running sensors. |
+| `features.cloudNoResponse` | `false` | Off: cloud-only items (Away, Schedule, One Clean, filter, indoor air quality) keep their last value while Daikin's server cannot be reached (indoor air quality with a fault mark). On: they answer No Response, and Apple Home then shows the whole thermostat tile as No Response for that time. Commands to these items always fail with No Response when they cannot be sent. |
 | `features.separateTiles` | `false` | Circulate Air, One Clean and Emergency Heat as separate accessories. |
 | `oneCleanAuto.*` | see above | Start level, start/stop minutes (5–240), minimum run (10–180 min), maximum run (30–180 min, default 60), rest (0–24 h), cycles a day (1–8). |
 | `historyDays` | `90` | How long history is kept: 90, 180 or 365 days. A shorter time deletes older readings. |
@@ -208,7 +210,7 @@ Everything is set on the plugin's settings screen. For reference, the options in
 | `localPage` | off | Information-only page on your home network: `enabled`, `port` (default 8590), see below. |
 | `debug` | `false` | Extra detail in the Homebridge log. |
 
-Feature switches apply right away. Login, discovery and thermostat addresses apply after the plugin restarts.
+Feature switches apply right away. Everything else (login, discovery, thermostat addresses, the ignore list, the local refresh and debug) applies after the plugin restarts.
 
 ### Local page
 Optional and off by default. Turn it on in the settings and open `http://<your Homebridge address>:8590` in any browser at
@@ -247,15 +249,17 @@ The test button sends `"test": true` with no readings.
 | Mode, temperatures, Circulate Air on/off, Emergency Heat, indoor temperature and humidity | One Clean (Auto waits), fan speed, humidity target, Away and Schedule, filter and air quality updates, History |
 
 The **Outdoor** tile shows *No Response* while the cloud is down: that's the sign. Paused controls flip back if pressed.
-The thermostat itself is never marked *No Response* for a cloud problem. Without the Local API everything runs through the cloud.
+The thermostat itself is never marked *No Response* for a cloud problem, unless you turned `features.cloudNoResponse` on. Without the Local API everything runs through the cloud.
 
 ## Limitations
 - Apple Home has one humidity target: the plugin uses it for dehumidifying. The lower humidity limit and overcool
   are set in the Daikin app.
 - Apple Home has no filter reset button (see the optional Reset Filter switch).
-- Cloud values (outdoor, air quality, airflow, filter, faults) refresh about every 3 minutes, and about every 30 seconds
+- Cloud values (outdoor, air quality, airflow, filter, faults) refresh about every 3 minutes, and about every 10 seconds
   while you are looking at the settings page or the local page. After 5 minutes without touching the page it goes back to
-  3 minutes. There are at most 360 of these extra readings a day, and none for an hour after Daikin fails to answer one.
+  3 minutes. The top of the page shows the two groups, Local (the thermostat on your network) and Cloud (Daikin's
+  server), each with a countdown to its next update.
+  There are at most 360 of these extra readings a day (one hour of watching), and none for an hour after Daikin fails to answer one.
   Daikin itself updates most values only every minute or two.
 - The settings screen shows temperatures in °F.
 

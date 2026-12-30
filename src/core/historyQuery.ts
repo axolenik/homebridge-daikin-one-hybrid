@@ -74,10 +74,16 @@ function shown(r: HistoryRow): HistoryRow {
   return o;
 }
 
+/**
+ * A separate dehumidifier at work (code 9) is drawn on the History page's Dehumidify row, like the air conditioner
+ * drying the air (code 2). The file itself, and the readings given to other programs, keep the real code.
+ */
+const forPage = (r: HistoryRow): HistoryRow => (r.run === 9 ? { ...r, run: 2 } : r);
+
 export function historyFor(dir: string, p: Period = {}): HistoryAnswer[] {
   const [from, to] = periodOf(p);
   return Object.entries(thermostats(dir)).map(([uuid, s]) => {
-    const all = readHistory(historyFile(dir, uuid), from - 20 * 60_000, to);
+    const all = readHistory(historyFile(dir, uuid), from - 20 * 60_000, to).map(forPage);
     const shares = airflowShares(all);
     all.forEach((r, i) => (r.ap = shares[i]));
     const rows = all.filter((r) => r.t >= from);

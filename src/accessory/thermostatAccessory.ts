@@ -5,10 +5,20 @@ import { HUMIDITY_LIMITS, HUMIDITY_STEP } from '../cloud/cloudMap.js';
 const HUMIDITY_READD_DELAY_MS = 60_000;
 import { normaliseSetpoint, ozonePpbToUgm3 } from '../core/temperature.js';
 import { AirQuality, CoreState, DeviceSnapshot, FilterStatus, HumidityTarget, Mode, Running } from '../core/types.js';
-import { AutoCleanSettings, AutoCleanState, autoCleanStep, markAutoStarted, oneCleanTap } from '../core/autoClean.js';
+import { newStoredFaults, raisesAlert } from '../core/faultCodes.js';
+import { resend } from './resend.js';
+import {
+  AutoCleanSettings,
+  AutoCleanState,
+  autoCleanStep,
+  markAutoStarted,
+  oneCleanTap,
+  particlesForAuto,
+} from '../core/autoClean.js';
 
 export interface Features {
-  fan: boolean;
+  /** Circulate Air. Not set: only where the tile already exists (an earlier version made it by default). */
+  fan?: boolean;
   emergencyHeatSwitch: boolean;
   outdoorSensors: boolean;
   airQuality: boolean;
@@ -41,12 +51,12 @@ export type SeparablePart = 'fan' | 'oneclean-ap' | 'emheat';
 /**
  * Where a separable part lives: its own accessory, or undefined for "inside the thermostat".
  * 'get' creates the own accessory when the option is on; 'drop' removes it (part not wanted, or option off);
- * 'peek' only looks.
+ * 'peek' only looks. 'saved' says whether such an accessory exists at all, also with the option off.
  */
 export type PartHost = (
   part: SeparablePart,
   name: string,
-  mode: 'get' | 'drop' | 'peek',
+  mode: 'get' | 'drop' | 'peek' | 'saved',
 ) => PlatformAccessory | undefined;
 
 type ServiceType = API['hap']['Service']['Switch'];
@@ -119,12 +129,18 @@ export class ThermostatAccessory {
 
     this.thermo = accessory.getService(S.Thermostat) ?? accessory.addService(S.Thermostat, accessory.displayName);
     this.thermo.setPrimaryService(true);
-    this.thermo.getCharacteristic(C.TargetHeatingCoolingState).onSet((v) => this.setMode(v as number));
-    this.thermo.getCharacteristic(C.TargetTemperature).onSet((v) => this.setTarget(v as number));
-    this.thermo.getCharacteristic(C.HeatingThresholdTemperature).onSet((v) => this.setThreshold('heat', v as number));
-    this.thermo.getCharacteristic(C.CoolingThresholdTemperature).onSet((v) => this.setThreshold('cool', v as number));
+    this.thermo.getCharacteristic(C.TargetHeatingCoolingState).onSet((v) => this.track(this.setMode(v as number)));
+    this.thermo.getCharacteristic(C.TargetTemperature).onSet((v) => this.track(this.setTarget(v as number)));
+    this.thermo
+      .getCharacteristic(C.HeatingThresholdTemperature)
+      .onSet((v) => this.track(this.setThreshold('heat', v as number)));
+    this.thermo
+      .getCharacteristic(C.CoolingThresholdTemperature)
+      .onSet((v) => this.track(this.setThreshold('cool', v as number)));
     this.thermo.getCharacteristic(C.TemperatureDisplayUnits).onSet(() => {
-      /* display units follow the thermostat's own setting */
+      // The units follow the thermostat's own setting and cannot be changed from here: say so, not "done".
+      this.redrawIn(50);
+      throw new this.api.hap.HapStatusError(this.api.hap.HAPStatus.READ_ONLY_CHARACTERISTIC);
     });
     // Indoor humidity is added with its first reading (renderCore), so it never shows a made-up 0 %.
     for (const ch of [
@@ -132,12 +148,18 @@ export class ThermostatAccessory {
       C.TargetTemperature,
       C.HeatingThresholdTemperature,
       C.CoolingThresholdTemperature,
+      C.CurrentHeatingCoolingState,
+      C.TargetHeatingCoolingState,
+      C.TemperatureDisplayUnits,
     ]) {
-      this.thermo.getCharacteristic(ch).onGet(() => this.requireCore(ch));
+      const c = this.thermo.getCharacteristic(ch);
+      c.onGet(this.resend.guard(c, () => this.requireCore(ch)));
     }
 
     device.on('update', (s: DeviceSnapshot) => this.render(s));
-    if (device.snap.core) this.render(device.snap);
+    // Also without a reading yet: the tiles Homebridge saved (Circulate Air, Emergency Heat, Away...) get their
+    // handlers now, so that none of them answers by itself with a saved value or takes a command that goes nowhere.
+    this.render(device.snap);
   }
 
   /** Feature switches changed in the settings screen: add/remove tiles now, without a restart. */
@@ -158,7 +180,8 @@ export class ThermostatAccessory {
 
   private isProblem(): boolean {
     const sys = this.device.snap.extras.system;
-    return !!sys && (sys.activeFaults.length > 0 || Date.now() < this.problemUntil);
+    // As in the Daikin app, only a critical fault raises the alert. Minor ones stay in the log and on the page.
+    return !!sys && (raisesAlert(sys.activeFaults) || Date.now() < this.problemUntil);
   }
 
   private renderProblem(snap: DeviceSnapshot): void {
@@ -168,7 +191,9 @@ export class ThermostatAccessory {
         .map((f) => `${f.unit} ${f.level} fault ${f.code}${f.info ? ` (${f.info.hex}: ${f.info.message})` : ''}`)
         .join(', ');
       if (active !== this.lastActiveKey) {
-        if (active) this.log.warn(`${this.accessory.displayName}: Daikin reports a system fault now: ${active}.`);
+        if (raisesAlert(sys.activeFaults))
+          this.log.warn(`${this.accessory.displayName}: Daikin reports a system fault now: ${active}.`);
+        else if (active) this.log.info(`${this.accessory.displayName}: Daikin reports a minor fault: ${active}.`);
         else if (this.lastActiveKey) this.log.info(`${this.accessory.displayName}: the system fault has cleared.`);
         this.lastActiveKey = active;
         if (active) this.problemText = `Reported now: ${active}`;
@@ -179,13 +204,23 @@ export class ThermostatAccessory {
         this.autoOpts.saveFaultSeen?.(newest.at); // first run: older faults never alert
       else if (newest && seen !== undefined && newest.at > seen) {
         this.autoOpts.saveFaultSeen?.(newest.at);
-        this.problemUntil = Date.now() + 60 * 60_000;
-        const when = new Date(newest.at).toLocaleString();
-        this.problemText = `New in Daikin's fault list: code ${newest.code}${newest.info ? ` (${newest.info.hex}: ${newest.info.message})` : ''}${newest.unit ? ` on the ${newest.unit.toLowerCase()}` : ''}, ${when}`;
-        this.log.warn(`${this.accessory.displayName}: ${this.problemText}. Check the thermostat's alerts for details.`);
+        const what = (f: (typeof sys.faults)[number]): string =>
+          `code ${f.code}${f.info ? ` (${f.info.hex}: ${f.info.message})` : ''}${f.unit ? ` on the ${f.unit.toLowerCase()}` : ''}, ${new Date(f.at).toLocaleString()}`;
+        // As for active faults: only a critical entry raises the alert. A minor one is in the log and on the page.
+        const { alert, minor } = newStoredFaults(sys.faults, seen);
+        for (const f of minor)
+          this.log.info(`${this.accessory.displayName}: new minor entry in Daikin's fault list: ${what(f)}.`);
+        if (alert) {
+          this.problemUntil = Date.now() + 60 * 60_000;
+          this.problemText = `New in Daikin's fault list: ${what(alert)}`;
+          this.log.warn(
+            `${this.accessory.displayName}: ${this.problemText}. Check the thermostat's alerts for details.`,
+          );
+        }
       }
     }
-    this.problem?.updateCharacteristic(this.C.OccupancyDetected, this.isProblem() ? 1 : 0);
+    // Without a reading of Daikin's fault list the saved state stays: "no problem" would be made up.
+    if (sys) this.problem?.updateCharacteristic(this.C.OccupancyDetected, this.isProblem() ? 1 : 0);
   }
 
   private renderStates(running: number): void {
@@ -201,6 +236,11 @@ export class ThermostatAccessory {
     this.stFan?.updateCharacteristic(C.OccupancyDetected, running === Running.Fan ? 1 : 0);
   }
 
+  /** Whether the Circulate Air tile is there, for the settings screen (its switch shows what Apple Home has). */
+  get fanShown(): boolean {
+    return !!this.fan;
+  }
+
   get oneCleanBy(): 'auto' | 'manual' | undefined {
     if (!this.device.snap.extras.oneCleanActive) return undefined;
     return this.auto.autoStartedAt !== undefined ? 'auto' : 'manual';
@@ -209,12 +249,32 @@ export class ThermostatAccessory {
     return this.auto.armed;
   }
 
+  /** Draw the tiles again a moment later. An error in a timer would stop Homebridge, so it ends here in the log. */
+  private redrawIn(ms: number): void {
+    setTimeout(() => this.safely(() => this.render(this.device.snap)), ms);
+  }
+  private safely(f: () => void): void {
+    try {
+      f();
+    } catch (e) {
+      this.log.warn(`${this.accessory.displayName}: could not redraw a tile: ${(e as Error).message}`);
+    }
+  }
+
   /** HomeKit should show "No Response" when we truly have nothing, instead of made-up values. */
-  private requireCore(ch: typeof Char.CurrentTemperature): CharacteristicValue {
-    const v = this.thermo.getCharacteristic(ch).value;
-    if (!this.device.snap.core || this.device.stale)
-      throw new this.api.hap.HapStatusError(this.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+  private requireCore(ch: typeof Char.CurrentTemperature, s: Svc = this.thermo): CharacteristicValue {
+    const v = s.getCharacteristic(ch).value;
+    if (this.noData()) this.noResponse();
     return v as CharacteristicValue;
+  }
+
+  /** No reading of the thermostat yet (just started), or none for a long time. */
+  private noData(): boolean {
+    return !this.device.snap.core || this.device.stale;
+  }
+
+  private noResponse(): never {
+    throw new this.api.hap.HapStatusError(this.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
   }
 
   private ensure(
@@ -234,7 +294,8 @@ export class ThermostatAccessory {
     const host = own ?? this.accessory;
     const unbind = (): void => {
       for (const k of [...this.bound])
-        if (k === subtype || k === `get:${subtype}` || k.startsWith(`${subtype}:`)) this.bound.delete(k);
+        if (k === subtype || k === `get:${subtype}` || k.startsWith(`${subtype}:`) || k.startsWith(`get:${subtype}:`))
+          this.bound.delete(k);
     };
     // A separable part may sit in the other place (the option was switched): take it out there first.
     if (separable || FOLLOWS_PURIFIER.includes(subtype)) {
@@ -312,7 +373,7 @@ export class ThermostatAccessory {
     // show the thermostat's MAC address, its own unique ID, instead of Homebridge's "Default-SerialNumber".
     const ctx = this.accessory.context as { mac?: string; cloudId?: string };
     const serial = x.serial || (ctx.mac ? ctx.mac.toUpperCase() : undefined) || ctx.cloudId;
-    if (serial) info.updateCharacteristic(C.SerialNumber, serial);
+    if (serial && serial.length > 1) info.updateCharacteristic(C.SerialNumber, serial);
     const fw = x.firmware ?? (this.accessory.context.firmware as string | undefined);
     if (fw && /^\d+(\.\d+){0,2}$/.test(fw)) info.updateCharacteristic(C.FirmwareRevision, fw);
 
@@ -323,25 +384,31 @@ export class ThermostatAccessory {
       this.accessory.services.some((sv) => sv.subtype === sub) ||
       (SEPARABLE.includes(sub as SeparablePart) && !!this.partHost?.(sub as SeparablePart, '', 'peek')) ||
       (FOLLOWS_PURIFIER.includes(sub) && !!this.purifierHost()?.services.some((sv) => sv.subtype === sub));
-    if (core) {
-      // core-dependent services: only decide once we know the system
-      this.fan = this.ensure(this.fan, this.features.fan, S.Fanv2, 'Circulate Air', 'fan');
-      this.emHeat = this.ensure(
-        this.emHeat,
-        // Once shown it stays: the local and cloud mode lists can differ briefly when switching routes.
-        this.features.emergencyHeatSwitch && (core.availableModes.includes(Mode.EmergencyHeat) || has('emheat')),
-        S.Switch,
-        'Emergency Heat',
-        'emheat',
-      );
-    }
+    // Whether the system has these is only known with a reading. Until then a tile that Homebridge saved is kept
+    // (never added), so that it has its handlers from the start and answers "No Response" instead of by itself.
+    // Circulate Air is off unless it is switched on. A tile that an earlier version made (it was on by default
+    // then) is kept until it is switched off, so that an update takes nothing out of anyone's scenes.
+    // (Looked for also in its own accessory with "Separate tiles" just switched off: it is then moved back in.)
+    const fanWanted = this.features.fan ?? (has('fan') || !!this.partHost?.('fan', '', 'saved'));
+    this.fan = this.ensure(this.fan, fanWanted && (!!core || has('fan')), S.Fanv2, 'Circulate Air', 'fan');
+    this.emHeat = this.ensure(
+      this.emHeat,
+      // Once shown it stays: the local and cloud mode lists can differ briefly when switching routes.
+      this.features.emergencyHeatSwitch && (!!core?.availableModes.includes(Mode.EmergencyHeat) || has('emheat')),
+      S.Switch,
+      'Emergency Heat',
+      'emheat',
+    );
     // Cloud-only services appear once the cloud has provided data, and stay (no churn on restarts).
     // Outdoor readings live in their own accessory (OutdoorAccessory) since 0.1.0-dev.19: remove them from here.
+    // Cloud-only tiles need Daikin: with a login that is set (also while it is not connected) they are kept, and
+    // without one they are taken away instead of showing saved values for ever.
+    const cloudSwitch = this.device.hasCloud || this.cloudExpected();
     this.outTemp = this.ensure(this.outTemp, false, S.TemperatureSensor, 'Outdoor Temperature', 'outtemp');
     this.outHum = this.ensure(this.outHum, false, S.HumiditySensor, 'Outdoor Humidity', 'outhum');
     this.aqIn = this.ensure(
       this.aqIn,
-      this.features.airQuality && (!!x.aqIndoor || has('aqin')),
+      this.features.airQuality && cloudSwitch && (!!x.aqIndoor || has('aqin')),
       S.AirQualitySensor,
       'Indoor Air Quality',
       'aqin',
@@ -352,7 +419,6 @@ export class ThermostatAccessory {
     // Opt-in, and only with the cloud (the Local API has neither).
     // While the cloud is expected but not connected yet, x has no values: a switch that exists is kept (has),
     // none is added. Only without a Daikin login are they taken away.
-    const cloudSwitch = this.device.hasCloud || this.cloudExpected();
     this.away = this.ensure(
       this.away,
       this.features.awaySwitch && cloudSwitch && (x.away !== undefined || has('away')),
@@ -369,14 +435,14 @@ export class ThermostatAccessory {
     );
     this.oneClean = this.ensure(
       this.oneClean,
-      this.features.oneClean && (x.oneCleanActive !== undefined || has('oneclean-ap')),
+      this.features.oneClean && cloudSwitch && (x.oneCleanActive !== undefined || has('oneclean-ap')),
       S.AirPurifier,
       'One Clean',
       'oneclean-ap',
     );
     this.filterSvc = this.ensure(
       this.filterSvc,
-      this.features.filter && (!!x.filter || has('filter')),
+      this.features.filter && cloudSwitch && (!!x.filter || has('filter')),
       S.FilterMaintenance,
       'Air Filter',
       'filter',
@@ -392,7 +458,7 @@ export class ThermostatAccessory {
     // Daikin-reported faults: on while a unit reports one, and for an hour after a new entry in Daikin's fault list.
     this.problem = this.ensure(
       this.problem,
-      this.features.problemAlert && (!!x.system || has('problem')),
+      this.features.problemAlert && cloudSwitch && (!!x.system || has('problem')),
       S.OccupancySensor,
       'System Problem',
       'problem',
@@ -410,9 +476,12 @@ export class ThermostatAccessory {
     // is lost, or when their values are old. A fault flag only marks that tile; an error would mark the whole thermostat.
     const cloudLost = this.device.hasCloud && !snap.cloudOk && !!snap.extrasUpdatedAt;
     const stale = cloudLost || !snap.extrasUpdatedAt || Date.now() - snap.extrasUpdatedAt > STALE_MS ? 1 : 0;
-    if (this.fan && this.fan.getCharacteristic(C.ConfiguredName).value === 'Fan') {
-      // renamed in 0.1.0-dev.12
-      this.fan.setCharacteristic(C.ConfiguredName, 'Circulate Air').setCharacteristic(C.Name, 'Circulate Air');
+    const names = this.accessory.context as { fanRenamed?: boolean };
+    if (this.fan && !names.fanRenamed) {
+      // The tile was renamed in 0.1.0-dev.12. Done once: a tile the user later names "Fan" keeps that name.
+      if (this.fan.getCharacteristic(C.ConfiguredName).value === 'Fan')
+        this.fan.setCharacteristic(C.ConfiguredName, 'Circulate Air').setCharacteristic(C.Name, 'Circulate Air');
+      names.fanRenamed = true;
     }
     if (this.fan) this.renderSpeed(this.fan, x.fanSpeed);
     this.renderHumidity(x.humidity);
@@ -440,8 +509,11 @@ export class ThermostatAccessory {
     if (this.aqOut) this.renderAq(this.aqOut, x.aqOutdoor, stale, 'outdoor');
     if (this.filterSvc) this.renderFilter(this.filterSvc, x.filter);
     this.runAuto(snap);
-    if (this.oneClean) this.renderOneClean(this.oneClean, !!x.oneCleanActive);
+    // Not before Daikin has said whether a cycle runs: "off" would be made up, and announced to Apple Home.
+    if (this.oneClean && x.oneCleanActive !== undefined) this.renderOneClean(this.oneClean, x.oneCleanActive);
     this.renderCloudOutage(snap);
+    this.bindOnce(); // values that this drawing added get their handlers now, not at the next reading
+    this.resend.flush();
   }
 
   /** The cloud-only items and the characteristic Apple Home reads to show each one. */
@@ -456,12 +528,22 @@ export class ThermostatAccessory {
       [this.oneClean, C.Active],
       [this.away, C.On],
       [this.schedule, C.On],
+      [this.problem, C.OccupancyDetected],
     ];
   }
 
   private cloudDown(): boolean {
     const s = this.device.snap;
-    return this.features.cloudNoResponse && this.device.hasCloud && !s.cloudOk && !!s.extrasUpdatedAt;
+    return this.features.cloudNoResponse && (this.device.hasCloud || this.cloudExpected()) && !s.cloudOk;
+  }
+
+  /**
+   * A cloud-only tile that is its own accessory (Separate tiles) has no thermostat tile to drag along: it answers
+   * "No Response" whenever Daikin has not answered, whatever the option says.
+   */
+  private ownTileDown(s: Svc): boolean {
+    const snap = this.device.snap;
+    return !this.accessory.services.includes(s) && (!snap.cloudOk || !snap.extrasUpdatedAt);
   }
 
   /**
@@ -491,6 +573,8 @@ export class ThermostatAccessory {
     if (down) this.wasCloudDown = true;
   }
 
+  /** Reads that were refused: their values are announced again once they can be read (see Resend). */
+  private readonly resend = resend;
   private bound = new Set<string>();
   private bindOnce(): void {
     const { C } = this;
@@ -500,42 +584,102 @@ export class ThermostatAccessory {
         f();
       }
     };
-    // Reads of cloud items while the cloud is down: "No Response".
+    // Reads of cloud items while the cloud is down: "No Response". The same while there is no reading of the
+    // thermostat at all: its tile says "No Response" then, and no saved value may stand beside it as if it were read.
     for (const [s, ch] of this.cloudItems()) {
       if (!s) continue;
       const key = `get:${s.subtype}`;
       if (this.bound.has(key)) continue;
       this.bound.add(key);
-      s.getCharacteristic(ch).onGet(() => {
-        if (this.cloudDown())
-          throw new this.api.hap.HapStatusError(this.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
-        return s.getCharacteristic(ch).value;
-      });
+      const c = s.getCharacteristic(ch);
+      c.onGet(
+        this.resend.guard(c, () => {
+          if (this.noData() || this.cloudDown() || this.ownTileDown(s)) this.noResponse();
+          return c.value;
+        }),
+      );
     }
+    // Reads of the thermostat's own items (not the cloud's) while there is no reading of it: "No Response".
+    const own: [string, Svc | undefined, typeof Char.On][] = [
+      ['get:fan', this.fan, C.Active],
+      ['get:fan:state', this.fan?.testCharacteristic(C.CurrentFanState) ? this.fan : undefined, C.CurrentFanState],
+      ['get:emheat', this.emHeat, C.On],
+      ['get:st-heat', this.stHeat, C.OccupancyDetected],
+      ['get:st-cool', this.stCool, C.OccupancyDetected],
+      ['get:st-fan', this.stFan, C.OccupancyDetected],
+      [
+        'get:humidity',
+        this.thermo.testCharacteristic(C.CurrentRelativeHumidity) ? this.thermo : undefined,
+        C.CurrentRelativeHumidity,
+      ],
+    ];
+    for (const [key, s, ch] of own)
+      bind(key, s, () => {
+        const c = s!.getCharacteristic(ch);
+        c.onGet(this.resend.guard(c, () => this.requireCore(ch, s)));
+      });
+    // The other values of the cloud tiles (state, life, speed): the same answer as their main value.
+    const others: [string, Svc | undefined, typeof Char.On][] = [
+      ['get:oneclean-ap:current', this.oneClean, C.CurrentAirPurifierState],
+      ['get:oneclean-ap:target', this.oneClean, C.TargetAirPurifierState],
+      [
+        'get:filter:life',
+        this.filterSvc?.testCharacteristic(C.FilterLifeLevel) ? this.filterSvc : undefined,
+        C.FilterLifeLevel,
+      ],
+      ['get:fan:speed', this.fan?.testCharacteristic(C.RotationSpeed) ? this.fan : undefined, C.RotationSpeed],
+    ];
+    for (const [key, s, ch] of others)
+      bind(key, s, () => {
+        const c = s!.getCharacteristic(ch);
+        c.onGet(
+          this.resend.guard(c, () => {
+            // Circulate Air's own tile works without Daikin (on/off is the thermostat's): its speed keeps the last
+            // value there, so that the whole tile does not say "No Response" while the fan can be switched.
+            if (this.noData() || this.cloudDown() || (s !== this.fan && this.ownTileDown(s!))) this.noResponse();
+            return c.value;
+          }),
+        );
+      });
     bind('fan', this.fan, () =>
       this.fan!.getCharacteristic(C.Active).onSet((v) => {
+        if (!this.device.snap.core) this.noResponse(); // nothing to send it to: say so instead of "done"
         const want = v === 1 ? 1 : 0;
         const cur = this.device.snap.core?.fan;
-        if (want === 1 && cur !== undefined && cur !== 0) return; // already circulating (incl. on schedule): keep it
+        if (want === 1 && cur !== undefined && cur !== 0) return this.nothingToSend(); // already circulating: keep it
         return this.run(this.device.control({ fan: want }));
       }),
     );
     bind('emheat', this.emHeat, () =>
       this.emHeat!.getCharacteristic(C.On).onSet((v) => {
+        if (!this.device.snap.core) this.noResponse();
         const core = this.device.snap.core;
-        const ctx = this.accessory.context as { modeBeforeEmHeat?: Mode };
-        const mode = emergencyHeatTarget(core?.mode, !!v, ctx.modeBeforeEmHeat, core?.availableModes);
-        if (mode === undefined) {
-          setTimeout(() => this.render(this.device.snap), 300);
-          return;
-        }
-        return this.run(this.device.control({ mode }));
+        const ctx = this.accessory.context as { modeBeforeEmHeat?: Mode; emHeatFromOff?: boolean };
+        let mode = emergencyHeatTarget(core?.mode, !!v, ctx.modeBeforeEmHeat, core?.availableModes);
+        if (mode === undefined) return this.nothingToSend();
+        // Switched on here while the system was Off: switching it off goes back to Off, not to the last mode used.
+        // Noted only once the thermostat took it, and dropped as soon as a reading shows emergency heat has ended
+        // (renderCore), so that it can never send "Off" for emergency heat that was started some other way.
+        const fromOff = !!v && core?.mode === Mode.Off;
+        // The note counts only in the run that made it: after a restart nothing says what happened meanwhile.
+        if (!v && ctx.emHeatFromOff && this.emHeatNotedAt > 0) mode = Mode.Off;
+        return this.run(this.device.control({ mode })).then(() => {
+          ctx.emHeatFromOff = fromOff;
+          this.emHeatNotedAt = Date.now();
+          this.api.updatePlatformAccessories([this.accessory]);
+        });
       }),
     );
     bind('away', this.away, () =>
-      this.away!.getCharacteristic(C.On).onSet((v) =>
-        this.run(this.device.cloudSet('away', !!v, this.features.resumeAfterAway)),
-      ),
+      this.away!.getCharacteristic(C.On).onSet(async (v) => {
+        if (v) {
+          // A "Leaving" scene can carry a temperature or a mode together with "Away on". Those are sent first and
+          // Away last, in whatever order they are handled: a temperature sent after it would end Away again.
+          await new Promise((r) => setTimeout(r, 30));
+          await Promise.allSettled([...this.changes]);
+        }
+        return this.run(this.device.cloudSet('away', !!v, this.features.resumeAfterAway));
+      }),
     );
     bind('schedule', this.schedule, () =>
       this.schedule!.getCharacteristic(C.On).onSet((v) => this.run(this.device.cloudSet('schedule', !!v))),
@@ -549,10 +693,13 @@ export class ThermostatAccessory {
     // change then gets an error like Away and Schedule do, instead of being taken and lost.
     const speedShown =
       this.device.hasCloud || (this.cloudExpected() && !!this.fan?.testCharacteristic(C.RotationSpeed));
-    bind('fan:speed', speedShown ? this.fan : undefined, () =>
+    // Only once the speed is there (renderSpeed makes it with the first speed Daikin reports): asking for it here
+    // would create it with a made-up 0 %.
+    bind('fan:speed', speedShown && this.fan?.testCharacteristic(C.RotationSpeed) ? this.fan : undefined, () =>
       this.fan!.getCharacteristic(C.RotationSpeed).onSet((v) => {
+        if (!this.device.snap.core) this.noResponse();
         const n = Number(v);
-        if (n <= 0) return; // 0 comes with "off", handled by Active
+        if (n <= 0) return this.nothingToSend(); // 0 comes with "off", handled by Active
         return this.run(this.device.cloudSet('fanSpeed', speedFromPercent(n)));
       }),
     );
@@ -566,21 +713,39 @@ export class ThermostatAccessory {
         .onGet(() => false)
         .onSet((v) => {
           if (!v) return;
-          setTimeout(() => sw.updateCharacteristic(C.On, false), 1000); // a button: always springs back off
+          setTimeout(() => this.safely(() => sw.updateCharacteristic(C.On, false)), 1000); // a button: always springs back off
           return this.run(this.device.resetFilter());
         });
     });
   }
 
+  private readonly aqMissingSaid = new Set<string>();
   private renderAq(s: Svc, a: AirQuality | undefined, stale: number, side: 'indoor' | 'outdoor'): void {
     const { C } = this;
-    s.updateCharacteristic(C.StatusFault, stale);
+    // A good reading without this value: the fault mark is on (written once, not off and on at every redraw).
+    const live = this.device.snap;
+    const none = !a && !!live.cloudOk && !!live.extrasUpdatedAt && this.device.hasCloud;
+    s.updateCharacteristic(C.StatusFault, none ? 1 : stale);
     if (side === 'indoor') {
       // Earlier versions published Daikin's relative indoor index as PM2.5/VOC densities. Remove them.
       for (const ch of [C.PM2_5Density, C.VOCDensity])
         if (s.testCharacteristic(ch)) s.removeCharacteristic(s.getCharacteristic(ch));
     }
-    if (!a) return;
+    if (!a) {
+      // Daikin answers, but without this value (its air sensor is not available): HomeKit's own "Unknown", with
+      // the fault mark, instead of the last level shown as current for as long as that lasts.
+      if (none) {
+        s.updateCharacteristic(C.AirQuality, C.AirQuality.UNKNOWN);
+        if (!this.aqMissingSaid.has(side)) {
+          this.aqMissingSaid.add(side);
+          this.log.info(
+            `${this.accessory.displayName}: Daikin's readings have no ${side} air quality at the moment; the tile shows "Unknown" until it is sent again.`,
+          );
+        }
+      }
+      return;
+    }
+    this.aqMissingSaid.delete(side);
     s.updateCharacteristic(
       C.AirQuality,
       side === 'outdoor' && a.aqi !== undefined ? aqiToHomeKit(a.aqi) : levelToHomeKit(a.level),
@@ -597,6 +762,8 @@ export class ThermostatAccessory {
       if (s.testCharacteristic(C.RotationSpeed)) s.removeCharacteristic(s.getCharacteristic(C.RotationSpeed));
       return;
     }
+    // Created with the first speed Daikin reports: before that it would show a made-up 0 %.
+    if (speed === undefined && !s.testCharacteristic(C.RotationSpeed)) return;
     const ch = s.getCharacteristic(C.RotationSpeed);
     if (ch.props.minStep !== SPEED_STEP) {
       ch.setProps({ minValue: 0, maxValue: 100, minStep: SPEED_STEP });
@@ -624,16 +791,47 @@ export class ThermostatAccessory {
     return this.auto.mode ?? 'auto';
   }
 
-  private async applyOneCleanTap(tap: { active: boolean } | { auto: boolean }): Promise<void> {
+  private tapChain: Promise<void> = Promise.resolve();
+  private tapGather?: { tap: { active?: boolean; auto?: boolean }; done: Promise<void> };
+  /**
+   * One request can carry two One Clean values (a scene, Siri: "off" and "Manual"). They arrive a moment apart, in
+   * any order: they are taken together as the one end state that was asked for, so that neither is lost and none
+   * starts a run that the other stops at once. Taps that come later are applied one after the other.
+   */
+  private applyOneCleanTap(tap: { active?: boolean; auto?: boolean }): Promise<void> {
+    // Nothing known from Daikin, or it cannot be reached: said at once, not after waiting for a second value.
+    if (!this.device.snap.extrasUpdatedAt || !this.device.snap.cloudOk) this.noResponse();
+    if (this.tapGather) {
+      Object.assign(this.tapGather.tap, tap);
+      return this.tapGather.done;
+    }
+    const g = { tap: { ...tap }, done: Promise.resolve() };
+    this.tapGather = g;
+    g.done = new Promise<void>((r) => setTimeout(r, 30)).then(() => {
+      this.tapGather = undefined;
+      const mine = this.tapChain.then(() => this.oneCleanTapNow(g.tap));
+      this.tapChain = mine.catch(() => undefined);
+      return mine;
+    });
+    return g.done;
+  }
+
+  private async oneCleanTapNow(tap: { active?: boolean; auto?: boolean }): Promise<void> {
+    // Whether a cycle runs is only known from Daikin. Before its first answer, or while it cannot be reached, "off"
+    // could not stop one and "on" could not start one: say so instead of changing the tile.
+    if (!this.device.snap.extrasUpdatedAt || !this.device.snap.cloudOk) this.noResponse();
     const running = !!this.device.snap.extras.oneCleanActive;
     const r = oneCleanTap({ mode: this.oneCleanMode, armed: this.auto.armed, running }, tap);
+    // What has to be sent goes first. Only when Daikin took it is the choice kept and saved: a tap that fails
+    // changes nothing.
+    if (r.stop) await this.run(this.device.cloudSet('oneClean', false));
+    if (r.start) await this.run(this.device.cloudSet('oneClean', true));
     if (r.mode !== this.oneCleanMode) {
       this.auto.mode = r.mode;
       this.autoOpts.save(this.auto);
     }
     this.setArmed(r.armed);
-    if (r.stop) await this.run(this.device.cloudSet('oneClean', false));
-    if (r.start) await this.run(this.device.cloudSet('oneClean', true));
+    if (!r.stop && !r.start) this.redrawIn(50);
   }
 
   private setArmed(on: boolean): void {
@@ -641,7 +839,7 @@ export class ThermostatAccessory {
     this.auto.armed = on;
     this.autoOpts.save(this.auto);
     this.log.info(`${this.accessory.displayName}: One Clean Auto ${on ? 'on' : 'off'}.`);
-    setTimeout(() => this.render(this.device.snap), 50);
+    this.redrawIn(50);
   }
 
   /** Feed each new cloud reading to Auto and act on its decision. */
@@ -649,7 +847,7 @@ export class ThermostatAccessory {
     const at = snap.extrasUpdatedAt ?? 0;
     if (!this.oneClean || at === this.lastAutoReading) return;
     this.lastAutoReading = at;
-    const lvl = snap.cloudOk ? snap.extras.aqIndoor?.particlesLevel : undefined;
+    const lvl = particlesForAuto(snap.cloudOk ? snap.extras.aqIndoor : undefined);
     const before = JSON.stringify(this.auto);
     const act = autoCleanStep(
       this.auto,
@@ -687,7 +885,9 @@ export class ThermostatAccessory {
     const { C } = this;
     // Keep the slider while the cloud is briefly unreachable (h undefined), so the tile doesn't change shape.
     const want =
-      this.features.humidity && (!!h || this.humBound || this.thermo.testCharacteristic(C.TargetRelativeHumidity));
+      this.features.humidity &&
+      (this.device.hasCloud || this.cloudExpected()) && // gone with the Daikin login: it can only be set there
+      (!!h || this.humBound || this.thermo.testCharacteristic(C.TargetRelativeHumidity));
     if (!want) {
       if (this.thermo.testCharacteristic(C.TargetRelativeHumidity))
         this.thermo.removeCharacteristic(this.thermo.getCharacteristic(C.TargetRelativeHumidity));
@@ -702,7 +902,7 @@ export class ThermostatAccessory {
         if (Date.now() - this.bornAt < HUMIDITY_READD_DELAY_MS) {
           if (!this.humTimer)
             this.humTimer = setTimeout(
-              () => this.renderHumidity(this.device.snap.extras.humidity),
+              () => this.safely(() => this.renderHumidity(this.device.snap.extras.humidity)),
               HUMIDITY_READD_DELAY_MS + 1000,
             );
           return;
@@ -714,9 +914,17 @@ export class ThermostatAccessory {
       this.humBound = true;
       // Full 0–100 range on purpose: Apple Home shows the value as a share of maxValue (60 of 65 → "92%")
       // when the range is narrowed. Daikin's limits (25–75 %) are applied on write and the slider snaps back.
-      this.thermo
-        .getCharacteristic(C.TargetRelativeHumidity)
+      const humTarget = this.thermo.getCharacteristic(C.TargetRelativeHumidity);
+      humTarget
         .setProps({ minValue: 0, maxValue: 100, minStep: HUMIDITY_STEP, description: 'Dehumidify Above' })
+        .onGet(
+          // (The characteristic itself is kept here: asking the service for it again would make a new one after
+          // the slider was switched off.)
+          this.resend.guard(humTarget, () => {
+            if (this.noData() || this.cloudDown()) this.noResponse();
+            return humTarget.value;
+          }),
+        )
         .onSet((v) => this.run(this.device.cloudSet('humidity', Number(v))));
       // The description also changes the configuration fingerprint once, so Apple Home must re-read this
       // characteristic (it kept an old 0–65 scale even after the range was fixed).
@@ -746,7 +954,13 @@ export class ThermostatAccessory {
   private renderCore(core: CoreState): void {
     // Remember the last ordinary mode, so switching Emergency Heat off returns to it (also when emergency
     // heat was started from the Daikin app or the thermostat). Saved with the accessory, across restarts.
-    const ctx = this.accessory.context as { modeBeforeEmHeat?: Mode };
+    const ctx = this.accessory.context as { modeBeforeEmHeat?: Mode; emHeatFromOff?: boolean };
+    // Emergency heat is not on (any more), and that is not just the moment before the thermostat shows what was
+    // sent a second ago: "it was started from Off" no longer applies.
+    if (ctx.emHeatFromOff && core.mode !== Mode.EmergencyHeat && Math.abs(Date.now() - this.emHeatNotedAt) > 30_000) {
+      ctx.emHeatFromOff = false;
+      this.api.updatePlatformAccessories([this.accessory]);
+    }
     if (core.mode !== Mode.EmergencyHeat && core.mode !== Mode.Off && ctx.modeBeforeEmHeat !== core.mode) {
       ctx.modeBeforeEmHeat = core.mode;
       this.api.updatePlatformAccessories([this.accessory]);
@@ -761,21 +975,19 @@ export class ThermostatAccessory {
       const L = core.limits;
       // The thermostat's own limits: narrowing these to keep the Auto gap made HAP refuse scenes and Siri
       // (each value is checked against the range before the other one arrives). The gap is applied in setThreshold.
-      t.getCharacteristic(C.HeatingThresholdTemperature).setProps({
-        minValue: L.heatMin,
-        maxValue: L.heatMax,
-        minStep: 0.1,
-      });
-      t.getCharacteristic(C.CoolingThresholdTemperature).setProps({
-        minValue: L.coolMin,
-        maxValue: L.coolMax,
-        minStep: 0.1,
-      });
-      t.getCharacteristic(C.TargetTemperature).setProps({
-        minValue: Math.min(L.heatMin, L.coolMin),
-        maxValue: Math.max(L.heatMax, L.coolMax),
-        minStep: 0.1,
-      });
+      // A new characteristic holds HomeKit's default (0 or 10), outside the thermostat's range: the range is
+      // first widened to hold both, the real value is written, and only then narrowed. Otherwise HAP logs a
+      // warning for every new thermostat.
+      const range = (ch: typeof Char.TargetTemperature, min: number, max: number, value: number): void => {
+        const c = t.getCharacteristic(ch);
+        const now = typeof c.value === 'number' ? c.value : value;
+        c.setProps({ minValue: Math.min(min, now, value), maxValue: Math.max(max, now, value), minStep: 0.1 });
+        c.updateValue(Math.max(min, Math.min(max, value)));
+        c.setProps({ minValue: min, maxValue: max, minStep: 0.1 });
+      };
+      range(C.HeatingThresholdTemperature, L.heatMin, L.heatMax, core.heatSetpoint);
+      range(C.CoolingThresholdTemperature, L.coolMin, L.coolMax, core.coolSetpoint);
+      range(C.TargetTemperature, Math.min(L.heatMin, L.coolMin), Math.max(L.heatMax, L.coolMax), targetFor(core));
       t.getCharacteristic(C.CurrentTemperature).setProps({ minValue: -20, maxValue: 60, minStep: 0.1 });
       const valid = [0];
       if (core.availableModes.includes(Mode.Heat)) valid.push(1);
@@ -788,37 +1000,62 @@ export class ThermostatAccessory {
     t.updateCharacteristic(C.TemperatureDisplayUnits, core.displayUnits === 'F' ? 1 : 0);
     t.updateCharacteristic(C.TargetHeatingCoolingState, toHkMode(core.mode));
     t.updateCharacteristic(C.CurrentHeatingCoolingState, toHkCurrent(core.running));
-    t.updateCharacteristic(C.HeatingThresholdTemperature, core.heatSetpoint);
-    t.updateCharacteristic(C.CoolingThresholdTemperature, core.coolSetpoint);
-    t.updateCharacteristic(C.TargetTemperature, targetFor(core));
+    const tenth = (v: number): number => Math.round(v * 10) / 10; // no 22.200000000000003 for Apple Home
+    t.updateCharacteristic(C.HeatingThresholdTemperature, tenth(core.heatSetpoint));
+    t.updateCharacteristic(C.CoolingThresholdTemperature, tenth(core.coolSetpoint));
+    t.updateCharacteristic(C.TargetTemperature, tenth(targetFor(core)));
   }
 
   private async setMode(v: number): Promise<void> {
+    if (!this.device.snap.core) this.noResponse();
     const core = this.device.snap.core;
     // Heat while emergency heat is on: keep emergency heat (it is a kind of heat).
-    if (v === 1 && core?.mode === Mode.EmergencyHeat) return;
+    if (v === 1 && core?.mode === Mode.EmergencyHeat) return this.nothingToSend();
     const mode = [Mode.Off, Mode.Heat, Mode.Cool, Mode.Auto][v] ?? Mode.Off;
     await this.run(this.device.control({ mode }));
   }
 
+  /**
+   * A command that needs nothing sent (already so). With no fresh reading that cannot be known: then it is
+   * "No Response", not "done". Otherwise the tile is drawn again, so that it shows what the thermostat has.
+   */
+  private nothingToSend(): void {
+    if (this.noData()) this.noResponse();
+    this.redrawIn(50);
+  }
+
+  private emHeatNotedAt = 0;
+  /** Mode and temperature commands that are still on their way (see the Away switch). */
+  private readonly changes = new Set<Promise<void>>();
+  private track(p: Promise<void>): Promise<void> {
+    const seen = p.catch(() => undefined);
+    this.changes.add(seen);
+    void seen.then(() => this.changes.delete(seen));
+    return p;
+  }
+
+  private lastTargetAt = 0;
   private async setTarget(v: number): Promise<void> {
-    const core = this.device.snap.core;
-    if (!core) return;
-    const val = normaliseSetpoint(v, core.displayUnits);
-    if (core.mode === Mode.Heat || core.mode === Mode.EmergencyHeat)
+    if (!this.device.snap.core) this.noResponse(); // not "done" for a change that cannot be sent
+    // One request can carry a mode and the two Auto temperatures too, handled in any order a moment apart. Wait
+    // for them: the mode decides which temperature this is, and in Auto the two temperatures win over it.
+    const asked = (this.lastTargetAt = Date.now());
+    await new Promise((r) => setTimeout(r, THRESHOLD_GATHER_MS + 80));
+    // During Away a change is saved as the Home temperatures: start from those, not from the Away ones shown.
+    await this.device.freshAway();
+    const now = this.device.controlCore;
+    if (!now) return this.noResponse();
+    const val = normaliseSetpoint(v, now.displayUnits);
+    if (now.mode === Mode.Heat || now.mode === Mode.EmergencyHeat)
       await this.run(this.device.control({ heatSetpoint: val }));
-    else if (core.mode === Mode.Cool) await this.run(this.device.control({ coolSetpoint: val }));
-    else if (core.mode === Mode.Auto) {
-      // Siri "set it to 72" in Auto sends only this. Scenes send the two thresholds too: if they arrive, they win.
-      const asked = Date.now();
-      await new Promise((r) => setTimeout(r, THRESHOLD_GATHER_MS + 80));
-      if (this.lastThresholdAt >= asked) return;
-      const now = this.device.snap.core;
-      if (now?.mode !== Mode.Auto) return;
+    else if (now.mode === Mode.Cool) await this.run(this.device.control({ coolSetpoint: val }));
+    else if (now.mode === Mode.Auto) {
+      // Siri "set it to 72" in Auto sends only this. Scenes send the two thresholds too: they win.
+      // (A mark in the future is from before the system clock was set back: it does not count.)
+      if (this.lastThresholdAt >= asked - THRESHOLD_GATHER_MS - 80 && this.lastThresholdAt <= Date.now()) return;
       const p = autoShift(now, val);
       await this.run(this.device.control({ heatSetpoint: p.heat, coolSetpoint: p.cool }));
-    }
-    // Off: nothing to set.
+    } else this.nothingToSend(); // Off: nothing to set
   }
 
   private lastThresholdAt = 0;
@@ -830,6 +1067,7 @@ export class ThermostatAccessory {
    * A single slider drag in Auto stops at the gap instead of pushing the other set point (as the Daikin app does).
    */
   private async setThreshold(which: 'heat' | 'cool', v: number): Promise<void> {
+    if (!this.device.snap.core) this.noResponse();
     const core = this.device.snap.core;
     if (!core) return;
     this.lastThresholdAt = Date.now();
@@ -838,12 +1076,13 @@ export class ThermostatAccessory {
       const pending = this.pendingTh;
       this.pendingTh = {};
       this.thFlush = undefined;
-      const now = this.device.snap.core;
-      if (!now) return;
+      await this.device.freshAway();
+      const now = this.device.controlCore;
+      if (!now) return this.noResponse();
+      // Outside Auto the one temperature in use is the target: when the same request carries it, it wins.
+      const sinceTarget = Date.now() - this.lastTargetAt;
+      if (now.mode !== Mode.Auto && sinceTarget >= 0 && sinceTarget <= THRESHOLD_GATHER_MS * 2 + 80) return;
       const req = thresholdRequest(now, pending);
-      if ((req.heatSetpoint ?? pending.heat) !== pending.heat || (req.coolSetpoint ?? pending.cool) !== pending.cool) {
-        setTimeout(() => this.render(this.device.snap), 300); // stopped at the gap: show the real value again
-      }
       await this.run(this.device.control(req));
     });
     await this.thFlush;
@@ -852,10 +1091,13 @@ export class ThermostatAccessory {
   private async run(p: Promise<void>): Promise<void> {
     try {
       await p;
+      // Homebridge keeps the value that was asked for. When it was cut to the allowed range (or pushed by the
+      // Auto gap), draw the tile again right after, so that Apple Home reads what the thermostat has.
+      this.redrawIn(50);
     } catch (e) {
       this.log.warn(`${this.accessory.displayName}: ${(e as Error).message}`);
       // The change didn't happen: put the tiles back to the real state after HomeKit has handled the error.
-      setTimeout(() => this.render(this.device.snap), 300);
+      this.redrawIn(300);
       throw new this.api.hap.HapStatusError(this.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
     }
   }
@@ -898,7 +1140,12 @@ export function autoShift(core: CoreState, target: number): { heat: number; cool
   const width = Math.max(core.deadband, core.coolSetpoint - core.heatSetpoint);
   let heat = Math.round((target - width / 2) * 10) / 10;
   heat = Math.max(L.heatMin, Math.min(heat, L.heatMax, L.coolMax - width));
-  const cool = Math.round(Math.min(L.coolMax, Math.max(L.coolMin, heat + width)) * 10) / 10;
+  // In the thermostat's own steps (whole °F or half °C), so that what is sent is what it will show.
+  const step = normaliseSetpoint(heat, core.displayUnits);
+  if (step >= L.heatMin && step <= L.heatMax) heat = step;
+  let cool = normaliseSetpoint(Math.min(L.coolMax, Math.max(L.coolMin, heat + width)), core.displayUnits);
+  if (cool - heat < core.deadband - 0.05 || cool > L.coolMax || cool < L.coolMin)
+    cool = Math.round(Math.min(L.coolMax, Math.max(L.coolMin, heat + width)) * 10) / 10;
   return { heat, cool };
 }
 

@@ -19,10 +19,14 @@ export interface HybridConfig {
   /** Thermostats to leave out of Apple Home: name, IP address or MAC address. */
   ignore?: string[];
   localPollSeconds?: number; // default 10
+  /** Set by the settings screen when the user chose to go on without a Daikin login. The plugin does nothing with it. */
+  localOnly?: boolean;
   /** Minimum heat/cool gap in Auto, °F (3, 4 or 5). Unset: leave the thermostat's own setting. */
   autoGapF?: number;
+  /** Distance kept between the humidify and dehumidify targets, in percent: 5 or 10. Not set: the thermostat's own. */
+  humidityGap?: number;
   features?: {
-    fan?: boolean; // default true
+    fan?: boolean; // default off; a tile made by an earlier version stays until this is set to false
     emergencyHeatSwitch?: boolean; // default true
     outdoorSensors?: boolean; // default true
     airQuality?: boolean; // default true

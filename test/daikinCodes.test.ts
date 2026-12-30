@@ -80,9 +80,12 @@ test('through the cloud while Away, the Away temperatures are never saved as Hom
   try {
     await d.pollCloud();
     await d.control({ mode: 1 });
+    assert.equal(d.snap.extras.away, true); // a mode change alone leaves Away on
     await d.control({ coolSetpoint: 26 });
-    assert.deepEqual(writes, [{ mode: 1 }, { hspHome: 21, cspHome: 26 }]);
-    assert.equal(d.snap.core?.coolSetpoint, 29); // Away still decides what the thermostat uses
+    // The end that was not changed is the saved Home value (21), not the Away one (16); the change ends Away.
+    assert.deepEqual(writes, [{ mode: 1 }, { hspHome: 21, cspHome: 26, geofencingAway: false }]);
+    assert.equal(d.snap.core?.coolSetpoint, 26);
+    assert.equal(d.snap.extras.away, false);
   } finally {
     d.stop();
   }
@@ -119,7 +122,7 @@ test('running codes from the cloud: 8 is a humidifier (never heating), 9 a dehum
   const run = (equipmentStatus: number) => cloudToCore({ ...base, equipmentStatus }, 'x')!.running;
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(run), [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(run(8), 5); // the Local API uses 8 for backup heat, the cloud does not
-  assert.equal(run(9), 2);
+  assert.equal(run(9), 9); // a separate dehumidifier: its own code, the compressor is not running
   assert.equal(run(255), 5);
 });
 

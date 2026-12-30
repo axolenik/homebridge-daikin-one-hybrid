@@ -28,6 +28,8 @@ function setup(t: TestContext, o: { local?: LocalClient; fastReads?: FastReads }
     tempIndoor: 25,
     hspHome: 21,
     cspHome: 25,
+    hspActive: 21,
+    cspActive: 25,
     equipmentStatus: 1,
     tempDeltaMin: 2,
   };
@@ -64,7 +66,7 @@ test('nobody watching: the server is read every 3 minutes', async (t) => {
   assert.deepEqual(reads, [0, 180, 360, 540, 720]);
 });
 
-test('watching: right away when the values are old, then every 30 s, and back to 3 minutes afterwards', async (t) => {
+test('watching: right away when the values are old, then every 10 s, and back to 3 minutes afterwards', async (t) => {
   const { d, reads, pass } = setup(t);
   d.start();
   await settle();
@@ -72,12 +74,13 @@ test('watching: right away when the values are old, then every 30 s, and back to
   d.watch(); // the page opens
   d.watch(); // and another one: they share the reading
   await settle();
-  await pass(90, true);
-  assert.deepEqual(reads, [0, 100, 130, 160, 190]);
+  await pass(40, true);
+  // The same rhythm as the readings over the home network, and as Daikin's own app while it is open.
+  assert.deepEqual(reads, [0, 100, 110, 120, 130, 140]);
   await pass(400);
-  const later = reads.slice(5);
+  const later = reads.slice(6);
   assert.equal(later.length, 2);
-  assert.ok(later[0] - 190 >= 180 && later[0] - 190 <= 195, `${later[0]}`);
+  assert.ok(later[0] - 140 >= 180 && later[0] - 140 <= 195, `${later[0]}`);
 });
 
 test('a refused reading stops the fast ones for an hour; the normal ones go on', async (t) => {
@@ -85,9 +88,9 @@ test('a refused reading stops the fast ones for an hour; the normal ones go on',
   d.start();
   await settle();
   cloud.fail = new CloudError('GET: HTTP 429', 'transient', 429);
-  await pass(30, true);
+  await pass(10, true);
   cloud.fail = undefined;
-  assert.deepEqual(reads, [0, 30]);
+  assert.deepEqual(reads, [0, 10]);
   await pass(3000, true);
   const gaps = reads.slice(2).map((r, i) => r - reads[i + 1]);
   assert.ok(
@@ -95,7 +98,7 @@ test('a refused reading stops the fast ones for an hour; the normal ones go on',
     JSON.stringify(gaps),
   );
   await pass(1200, true);
-  assert.ok(reads.slice(-3).every((r, i, a) => !i || r - a[i - 1] === 30));
+  assert.ok(reads.slice(-3).every((r, i, a) => !i || r - a[i - 1] === 10));
 });
 
 test('at most 360 extra readings a day, shared by all thermostats of the account', () => {
@@ -106,6 +109,61 @@ test('at most 360 extra readings a day, shared by all thermostats of the account
   assert.equal(n, FAST_PER_DAY);
   assert.equal(n, 360);
   assert.equal(f.take(now + 24 * 3600_000), true);
+});
+
+test('the page is told when the thermostat was last read on the home network, and how often', async (t) => {
+  let n = 0;
+  const local = {
+    host: 'x',
+    port: 80,
+    waitMs: 0,
+    getInfo: async () => (n++, { mode: 3, spaceTemp: 25, heatSetpoint: 21, coolSetpoint: 25 }),
+  } as unknown as LocalClient;
+  const { d, pass } = setup(t, { local, localPollMs: 30_000 } as never);
+  const timing = d as unknown as { localAt?: number; localEveryMs?: number };
+  d.start();
+  await settle();
+  assert.equal(timing.localEveryMs, 30_000);
+  const first = timing.localAt;
+  assert.equal(first, Date.now());
+  await pass(20);
+  assert.equal(timing.localAt, first); // not read again yet
+  await pass(10);
+  assert.equal(timing.localAt, Date.now());
+  assert.ok(n >= 2);
+});
+
+/** How often the device says it is reading Daikin right now (what the page's countdown counts to). */
+const every = (d: ThermostatDevice): number | undefined => (d as unknown as { cloudEveryMs?: number }).cloudEveryMs;
+
+test('the page is told the real rhythm: 10 s while watched, 3 min otherwise, also when the fast readings are used up', async (t) => {
+  const fastReads = new FastReads();
+  const { d, pass } = setup(t, { fastReads });
+  d.start();
+  await settle();
+  assert.equal(every(d), 180_000); // nobody watching
+  await pass(20, true);
+  assert.equal(every(d), 10_000); // watched
+  await pass(60); // the page went quiet
+  assert.equal(every(d), 180_000);
+  await pass(10, true);
+  assert.equal(every(d), 10_000);
+  while (fastReads.take()) /* use up today's allowance */ ;
+  await pass(10, true);
+  assert.equal(every(d), 180_000); // still watched, but the day's fast readings are gone
+});
+
+test('the page is told the real rhythm: no fast readings for an hour after Daikin refused one', async (t) => {
+  const { d, cloud, pass } = setup(t);
+  d.start();
+  await settle();
+  await pass(10, true);
+  assert.equal(every(d), 10_000);
+  cloud.fail = new CloudError('GET: HTTP 429', 'transient', 429);
+  await pass(10, true);
+  cloud.fail = undefined;
+  await pass(10, true);
+  assert.equal(every(d), 180_000);
 });
 
 test('no fast readings while the local connection is lost: the cloud is read every minute then', async (t) => {
@@ -122,6 +180,7 @@ test('no fast readings while the local connection is lost: the cloud is read eve
   reads.length = 0;
   await pass(600, true);
   assert.ok(reads.length >= 9 && reads.length <= 11, `${reads.length} readings in 10 minutes`);
+  assert.equal(every(d), 60_000); // and the page's countdown is told so
 });
 
 test('a reading that started before a change, or comes right after it, does not undo the change on the tile', async (t) => {

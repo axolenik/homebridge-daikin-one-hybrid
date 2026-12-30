@@ -33,8 +33,11 @@ test('schedule state: following only without a hold or Away; missing fields give
 
 test('Away and Schedule send only their own fields', () => {
   assert.deepEqual(awayPatch(true, true), { geofencingAway: true });
-  assert.deepEqual(awayPatch(false, false), { geofencingAway: false });
-  assert.deepEqual(awayPatch(false, true), { geofencingAway: false, schedOverride: 0, schedEnabled: true });
+  // Leaving Away always clears a hold; the schedule is switched on again only if it was on before Away.
+  assert.deepEqual(awayPatch(false, false), { geofencingAway: false, schedOverride: 0 });
+  assert.deepEqual(awayPatch(false, true), { geofencingAway: false, schedOverride: 0 });
+  assert.deepEqual(awayPatch(false, true, true), { geofencingAway: false, schedOverride: 0, schedEnabled: true });
+  assert.deepEqual(awayPatch(false, false, true), { geofencingAway: false, schedOverride: 0 });
   assert.deepEqual(schedulePatch(true), { geofencingAway: false, schedOverride: 0, schedEnabled: true });
   assert.deepEqual(schedulePatch(false), { schedEnabled: false, schedOverride: 0 });
 });

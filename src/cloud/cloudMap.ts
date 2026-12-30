@@ -1,4 +1,4 @@
-import { cleanNumber, round1 } from '../core/temperature.js';
+import { cleanNumber, round1, saneGap, saneLimits } from '../core/temperature.js';
 import { describeFault } from '../core/faultCodes.js';
 import {
   ActiveFault,
@@ -33,15 +33,28 @@ const count = (v: unknown, max = 30_000, min = 0): number | undefined =>
 /** Cloud running codes 1-7 match the Local API. 8 = humidifier (the Local API's 8 is backup heat), 9 = dehumidifier. */
 const cloudRunning = (v: unknown): number => {
   const n = cleanNumber(v, 1, 9);
-  return n === undefined || n === 8 ? 5 : n === 9 ? 2 : n;
+  // 8 is a humidifier at work: the heat pump is idle. 9 is a separate dehumidifier (the app: "running dehumidifier"),
+  // kept as its own code: the compressor is not running, so it is not cooling.
+  return n === undefined || n === 8 ? 5 : n;
 };
 // Unset text fields come back as spaces, dashes or 0xFF bytes: treat all of those as missing.
 const str = (v: unknown): string | undefined =>
   typeof v === 'string' && v.trim() && !/^[-\s]+$/.test(v) && /^[\x20-\x7e]+$/.test(v.trim()) ? v.trim() : undefined;
 
 /** Which setpoints the thermostat is actually using (see API_NOTES A.3 "which setpoint to display"). */
-/** Daikin's geofencing Away is on: the thermostat follows hspAway/cspAway, not the Home set points. */
+/**
+ * Daikin's Away is on: the thermostat follows hspAway/cspAway, not the Home set points. The flag alone decides.
+ * geofencingEnabled is only the app's "receive geofencing events" box (the phone's location may switch Away):
+ * measured on a real thermostat, Away switched on by hand works with that box off.
+ */
 export const awayActive = (d: Json): boolean => !!bool(d.geofencingAway);
+
+/** The temperatures the thermostat uses, and shows on the Local API, while Away is on. */
+export const awaySetpoints = (d: Json): { heat?: number; cool?: number } => ({
+  // Without the Away pair in an answer, the temperatures in force during Away are that pair.
+  heat: t(d.hspAway) ?? (awayActive(d) ? t(d.hspActive) : undefined),
+  cool: t(d.cspAway) ?? (awayActive(d) ? t(d.cspActive) : undefined),
+});
 
 /** The saved Home temperatures, which is where a new temperature is always written. */
 export const homeSetpoints = (d: Json): { heat?: number; cool?: number } => ({
@@ -50,7 +63,7 @@ export const homeSetpoints = (d: Json): { heat?: number; cool?: number } => ({
 });
 
 function activeSetpoints(d: Json): { heat?: number; cool?: number } {
-  if (bool(d.geofencingAway)) return { heat: t(d.hspAway), cool: t(d.cspAway) };
+  if (awayActive(d)) return { heat: t(d.hspAway) ?? t(d.hspActive), cool: t(d.cspAway) ?? t(d.cspActive) };
   if (bool(d.schedEnabled) === false)
     return { heat: t(d.hspHome) ?? t(d.hspActive), cool: t(d.cspHome) ?? t(d.cspActive) };
   return { heat: t(d.hspActive), cool: t(d.cspActive) };
@@ -66,6 +79,7 @@ export function isThermostatData(d: Json): boolean {
 
 export function cloudToCore(d: Json, name: string): CoreState | undefined {
   const mode = cleanNumber(d.mode, 0, 6);
+  if (mode !== undefined && !Number.isInteger(mode)) return undefined; // 1.5 is no mode
   const indoorTemp = t(d.tempIndoor);
   const sp = activeSetpoints(d);
   if (mode === undefined || indoorTemp === undefined || sp.heat === undefined || sp.cool === undefined)
@@ -82,8 +96,11 @@ export function cloudToCore(d: Json, name: string): CoreState | undefined {
   if (bool(d.modeEmHeatAvailable)) modes.push(Mode.EmergencyHeat);
   const spMin = t(d.tempSPMin) ?? 10;
   const spMax = t(d.tempSPMax) ?? 32;
-  const gap = cleanNumber(d.tempDeltaMin, 0, 10) ?? 1.7;
-  const fanRaw = cleanNumber(d.fanCirculate, 0, 2);
+  const gap = saneGap(cleanNumber(d.tempDeltaMin, 0, 10));
+  // A range narrower than the gap (an installer's lock on one temperature): both sides get the whole of it.
+  const room = spMax - spMin >= gap;
+  const fanAny = cleanNumber(d.fanCirculate, 0, 2);
+  const fanRaw = fanAny !== undefined && Number.isInteger(fanAny) ? fanAny : undefined;
   return {
     name: str(d.deviceNameCustom) ?? name,
     mode: mode as Mode,
@@ -96,12 +113,15 @@ export function cloudToCore(d: Json, name: string): CoreState | undefined {
     coolSetpoint: sp.cool,
     // As in the Daikin app: heat stays one gap below the top, cool one gap above the bottom, inside the
     // equipment's own limits. The Local API reports the same numbers.
-    limits: {
-      heatMin: Math.max(spMin, t(d.EquipProtocolMinHeatSetpoint) ?? 10),
-      heatMax: Math.min(round1(spMax - gap), t(d.EquipProtocolMaxHeatSetpoint) ?? 32),
-      coolMin: Math.max(round1(spMin + gap), t(d.EquipProtocolMinCoolSetpoint) ?? 10),
-      coolMax: Math.min(spMax, t(d.EquipProtocolMaxCoolSetpoint) ?? 32),
-    },
+    limits: saneLimits(
+      {
+        heatMin: Math.max(spMin, t(d.EquipProtocolMinHeatSetpoint) ?? 10),
+        heatMax: Math.min(room ? round1(spMax - gap) : spMax, t(d.EquipProtocolMaxHeatSetpoint) ?? 32),
+        coolMin: Math.max(room ? round1(spMin + gap) : spMin, t(d.EquipProtocolMinCoolSetpoint) ?? 10),
+        coolMax: Math.min(spMax, t(d.EquipProtocolMaxCoolSetpoint) ?? 32),
+      },
+      gap,
+    ),
     deadband: gap,
     displayUnits: cleanNumber(d.units, 0, 1) === 1 ? 'C' : 'F',
   };
@@ -118,6 +138,8 @@ function aq(d: Json, side: 'Indoor' | 'Outdoor'): AirQuality | undefined {
       vocLevel: cleanNumber(d.aqIndoorVOCLevel, 0, 5),
       voc: count(d.aqIndoorVOCValue),
       score: count(d.aqIndoorValue),
+      // The app shows "calculating baseline values" for exactly this value: the numbers are not reliable yet.
+      ...(d.aqIndoorValue === 1 ? { calibrating: true } : {}),
     };
   }
   return {
@@ -143,8 +165,11 @@ export const HUMIDITY_LIMITS = [25, 75] as const;
  * the target snaps to a 5 % step, and the other end keeps at least humDeltaMin of distance, moving out of the
  * way like it does in the Daikin app. The target leaves room for that, so both ends stay inside HUMIDITY_LIMITS.
  */
-export function humidityPatch(field: 'dehumSP' | 'humSP', value: number, d: Json): Json {
-  const gap = cleanNumber(d.humDeltaMin, 0, 50) ?? 10;
+export function humidityPatch(field: 'dehumSP' | 'humSP', value: number, d: Json, wanted?: number): Json {
+  // The thermostat's own minimum. When it reports none, 10 is the one distance known to work: the Daikin app uses
+  // it on every thermostat. The plugin's "Humidity gap" setting never goes below that.
+  const own = cleanNumber(d.humDeltaMin, 0, 50) ?? 10;
+  const gap = Math.max(wanted ?? 0, own);
   const min = HUMIDITY_LIMITS[0] + (field === 'dehumSP' ? gap : 0);
   const max = HUMIDITY_LIMITS[1] - (field === 'humSP' ? gap : 0);
   const target = Math.max(min, Math.min(max, Math.round(value / HUMIDITY_STEP) * HUMIDITY_STEP));
@@ -182,6 +207,8 @@ function service(d: Json): ServiceStatus | undefined {
   const due = bool(d.alertServiceActive);
   if (due === undefined) return undefined;
   return {
+    // alertsServiceEnabled is NOT the reminder's own switch: on a real system it was false while the reminder was
+    // set to 12 months and the Daikin app showed "time to schedule service". So only the active flag counts.
     due,
     daysUsed: count(d.alertServiceDays, 10_000),
     daysLimit: count(d.alertServiceDaysLimit, 10_000, 1),
@@ -206,13 +233,15 @@ const UNIT_FIELDS: [prefix: string, name: string][] = [
   ['Outdoor', 'Outdoor unit'],
   ['Coil', 'Indoor coil'],
 ];
-const FAULT_FIELDS: [prefix: string, name: string][] = [
+const FAULT_FIELDS: [prefix: string, name: string, unitType?: string][] = [
   ['Stat', 'Thermostat'],
-  ['AH', 'Air handler'],
-  ['IFC', 'Furnace'],
-  ['Outdoor', 'Outdoor unit'],
-  ['EEVCoil', 'Indoor coil'],
+  ['AH', 'Air handler', 'AH'],
+  ['IFC', 'Furnace', 'IFC'],
+  ['Outdoor', 'Outdoor unit', 'Outdoor'],
+  ['EEVCoil', 'Indoor coil', 'Coil'],
 ];
+/** Unit types that mean "no such unit" in the Daikin app: its fault fields are not faults. */
+const NO_UNIT = [0, 254, 255];
 /** Daikin stores percentages as 0..200 (half-percent steps). */
 const halfPct = (v: unknown): number | undefined => {
   const n = cleanNumber(v, 0, 200);
@@ -250,10 +279,13 @@ export function systemInfo(d: Json): SystemInfo | undefined {
   const unitName = (id?: number) => units.find((u) => u.id === id)?.name;
 
   const activeFaults: ActiveFault[] = [];
-  for (const [p, unit] of FAULT_FIELDS) {
+  for (const [p, unit, type] of FAULT_FIELDS) {
+    if (type && NO_UNIT.includes(d[`ct${type}UnitType`] as number)) continue;
     for (const level of ['critical', 'minor'] as const) {
       const code = cleanNumber(d[`ct${p}${level === 'critical' ? 'Critical' : 'Minor'}Fault`], 1, 254);
-      if (code !== undefined) activeFaults.push({ unit, level, code, info: describeFault(code, unit) });
+      // The app reads the outdoor unit's critical code 96 as "no fault".
+      if (code === undefined || (p === 'Outdoor' && level === 'critical' && code === 96)) continue;
+      activeFaults.push({ unit, level, code, info: describeFault(code, unit) });
     }
   }
 
@@ -361,11 +393,15 @@ export function scheduleState(d: Json): ScheduleState | undefined {
   return (cleanNumber(d.schedOverride, 0, 254) ?? 0) === 0 && !awayActive(d) ? 'following' : 'hold';
 }
 
-/** Leaving Away. With `resume`, the hold is cleared too: otherwise the thermostat stays on it, not on the schedule. */
-export const awayPatch = (on: boolean, resume: boolean): Json =>
+/**
+ * Leaving Away always clears a hold, like the Daikin app: otherwise the thermostat stays on the held temperature and
+ * not on its schedule. With `resume`, a schedule that was on before Away is switched on again (the app switches it
+ * off when it starts Away); one that was off stays off.
+ */
+export const awayPatch = (on: boolean, resume: boolean, scheduleWasOn = false): Json =>
   on
     ? { geofencingAway: true }
-    : { geofencingAway: false, ...(resume ? { schedOverride: 0, schedEnabled: true } : {}) };
+    : { geofencingAway: false, schedOverride: 0, ...(resume && scheduleWasOn ? { schedEnabled: true } : {}) };
 
 /** Schedule on: follow it now (ends Away and any hold). Off: manual temperatures, and no hold left behind. */
 export const schedulePatch = (on: boolean): Json =>
@@ -405,6 +441,8 @@ export function controlToCloudPatch(req: ControlRequest, current: Json): Json {
     if (req.heatSetpoint !== undefined) patch.hspHome = Math.round(req.heatSetpoint * 10) / 10;
     if (req.coolSetpoint !== undefined) patch.cspHome = Math.round(req.coolSetpoint * 10) / 10;
     if (bool(current.schedEnabled)) patch.schedOverride = 1;
+    // A new temperature ends Away, as in the Daikin app and on the thermostat itself (Local API).
+    if (awayActive(current)) patch.geofencingAway = false;
   }
   if (req.fan !== undefined) patch.fanCirculate = req.fan;
   return patch;

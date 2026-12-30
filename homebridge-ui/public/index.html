@@ -3,7 +3,7 @@
 <style>
   .dh { --warn:#b45f06; --bad:#d70015; --soft:var(--track); --muted:var(--mute); color:var(--ink);
         font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
-  .dh.dark { --warn:#ffb340; --bad:#ff6961; }
+  .dh.dark { --warn:#ffb340; --bad:#ff6961; color-scheme:dark; }
   .dh * { box-sizing:border-box; }
   .dh button, .dh input, .dh select { font-family:inherit; }
   .dh h2 { font-size:1.25em; font-weight:650; margin:0; }
@@ -37,12 +37,11 @@
   .dh .conn { margin:10px 0 4px; padding:8px 12px; border-radius:8px; font-size:.9em; border:1px solid; }
   .dh .conn.ok { color:var(--ok); border-color:rgba(31,157,85,.35); background:rgba(31,157,85,.08); }
   .dh .conn.warn { color:var(--warn); border-color:rgba(217,119,6,.35); background:rgba(217,119,6,.08); }
-  .dh .conn.bad { color:#c0392b; border-color:rgba(192,57,43,.35); background:rgba(192,57,43,.08); }
+  .dh .conn.bad { color:var(--bad); border-color:rgba(192,57,43,.35); background:rgba(192,57,43,.08); }
   .dh .chip.warn { color:var(--warn); border-color:rgba(217,119,6,.35); background:rgba(217,119,6,.08); }
   .dh .chip.off { opacity:.7; }
   .dh .flow { display:inline-flex; align-items:center; gap:6px; font-size:12px; line-height:16px; font-weight:600; color:var(--ink); white-space:nowrap; }
   .dh .flow i { width:9px; height:9px; border-radius:50%; flex:none; }
-  @media (max-width:520px) { .dh .choice { grid-template-columns:1fr; } }
   .dh .fault { padding:8px 0; border-top:1px solid var(--line); }
   .dh .link.faultnote { color:var(--warn); font-weight:600; text-align:left; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
   .dh .fault details { margin-top:4px; }
@@ -82,9 +81,13 @@
   /* Press feedback on small buttons, a tint on full-width rows. */
   .dh .seg button, .dh .hdate button, .dh .pills button { transition:transform 140ms cubic-bezier(.23,1,.32,1); }
   .dh .seg button:active, .dh .hdate button:active:not(:disabled), .dh .pills button:active { transform:scale(.97); }
-  .dh .ev:active, .dh button.pt-row:active { background:var(--track); }
+  .dh .ev:active, .dh button.pt-row:active, .dh button.er:active { background:var(--track); }
+  .dh .link:active:not(:disabled), .dh .pages button:active { opacity:.6; }
+  .dh .link:disabled { opacity:.5; cursor:default; text-decoration:none; }
+  @media (hover:hover) and (pointer:fine) { .dh .seg button:not(.on):hover { opacity:1; } .dh .pills button:not(.on):hover { background:var(--track); } }
   @media (prefers-reduced-motion:reduce) { .dh *, .dh *::before { transition:none !important; animation:none !important; } .dh .seg button:active, .dh .hdate button:active, .dh .pills button:active { transform:none !important; } }
-  .dh button:focus-visible { outline:2px solid var(--cool); outline-offset:2px; }
+  .dh button:focus-visible, .dh summary:focus-visible, .dh a:focus-visible, .dh .switch input:focus-visible + span { outline:2px solid var(--cool); outline-offset:2px; }
+  .dh button.pt-row:focus-visible { outline-offset:-2px; } /* its scrolling box would cut an outer ring */
   .dh .seg { display:inline-flex; background:var(--track); border-radius:9px; padding:2px; }
   .dh .seg button { border:0; background:none; color:inherit; font-size:.9em; font-weight:600; padding:5px 14px; border-radius:7px; cursor:pointer; opacity:.7; }
   .dh .seg button.on { background:var(--card); opacity:1; box-shadow:0 1px 3px rgba(0,0,0,.15); }
@@ -111,6 +114,26 @@
   .dh .now .facts { grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); }
   .dh .now .fact-v.long { font-size:18px; line-height:35px; }
   .dh .now .fact-n { color:var(--mute); }
+  /* Top bar: one card for the thermostat's own values ("Local"), one for Daikin's server ("Cloud"). Each has a small
+     tab on its top edge with the countdown to its next update; the tab sits in the gap above the card, so the bar
+     keeps its height. */
+  .dh .now.split { display:flex; gap:10px; background:none; }
+  .dh .now.split > .grp { position:relative; flex:var(--n) 1 0; min-width:0; border-top:0; }
+  .dh .now.split > .grp > .facts { background:var(--card); border-radius:16px; height:100%; box-sizing:border-box; }
+  .dh .gtab { position:absolute; top:-12px; right:14px; z-index:1; display:inline-flex; align-items:center; gap:4px; height:17px; padding:0 8px; box-sizing:border-box; border-radius:999px; background:var(--card); box-shadow:0 0 0 1px var(--line); font-size:11px; font-weight:500; line-height:17px; color:var(--mute); white-space:nowrap; cursor:help; }
+  /* The two tabs meet at the gap between the cards: clear of the room name on the left and the notes on the right. */
+  .dh .now.split > .grp + .grp > .gtab { right:auto; left:14px; }
+  .dh .gtab svg { width:11px; height:11px; flex:none; }
+  .dh .gtab .gi { display:inline-flex; }
+  .dh .gtab .gi.on { color:var(--ok); }
+  .dh .gtab .gi.onc { color:var(--cool); }
+  .dh .gtab .gi.lostl { color:var(--warn); }
+  .dh .gtab .gi.lostc { color:var(--low2); }
+  /* The countdown keeps one width whatever it shows ("10 s", "9 s", "2:54", "lost"), and both tabs are the
+     same size, so nothing moves while it counts. */
+  .dh .gtab { width:86px; justify-content:center; }
+  .dh .gtab b { display:inline-block; width:4ch; text-align:left; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
+  @media (max-width:960px) { .dh .now.split { flex-direction:column; gap:18px; } }
   .dh .now .fact-v { font-size:28px; }
   .dh .now-head { margin:0; }
   .dh .now-head:not(:first-child) { margin-top:18px; }
@@ -127,7 +150,6 @@
   .dh svg.tl .div { stroke:var(--line); stroke-width:1; }
   .dh svg.tl .ax { font-size:11px; font-weight:400; fill:var(--mute); }
   .dh svg.tl .gh { font-size:11px; font-weight:650; fill:var(--mute); paint-order:stroke; stroke:var(--card); stroke-width:7px; stroke-linejoin:round; }
-  .dh svg.tl .ph { font-size:13.5px; font-weight:650; fill:var(--ink); }
   .dh svg.tl .lb { font-size:12px; fill:var(--ink); }
   .dh svg.tl .num { font-variant-numeric:tabular-nums; font-weight:600; }
   .dh svg.tl .val { font-size:14px; font-weight:650; fill:var(--ink); }
@@ -190,6 +212,14 @@
   .dh.wide .nowrow { display:grid; grid-template-columns:repeat(calc(var(--n) + 1),minmax(0,1fr)); background:var(--card); border-radius:16px; }
   .dh.wide .nowrow .conn { grid-column:1 / -1; grid-row:1; margin:8px 8px 0; }
   .dh.wide .now, .dh.wide .now .facts { display:contents; }
+  /* Wide windows with both groups: the room name, the Local values and the Cloud values are three cards in one row. */
+  .dh.wide .nowrow.splitrow { display:flex; flex-wrap:wrap; gap:10px; background:none; border-radius:0; }
+  .dh.wide .nowrow.splitrow > .conn { flex:0 0 100%; margin:0; }
+  .dh.wide .nowrow.splitrow > .now-head { flex:1 1 0; min-width:0; box-sizing:border-box; background:var(--card); border-radius:16px; }
+  .dh.wide .now.split { display:flex; gap:10px; flex:var(--n) 1 0; min-width:0; margin:0; background:none; }
+  .dh.wide .now.split > .grp { display:block; }
+  .dh.wide .now.split > .grp > .facts { display:grid; grid-template-columns:repeat(var(--n),minmax(0,1fr)); padding:0; }
+  .dh.wide .now.split .fact:first-child { border-left:0; }
   .dh.wide .now-head { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; margin:0; padding:8px 14px; }
   .dh.wide .now-head .grow { flex:none; }
   .dh.wide .now .fact, .dh.wide .side > .facts .fact + .fact { border-left:1px solid var(--line); }
@@ -289,10 +319,10 @@
 (() => {
   const PLATFORM = 'DaikinOneHybrid';
   const MODE = ['Off', 'Heat', 'Cool', 'Auto', 'Emergency heat', 'Fan', 'Dry'];
-  const RUN = { 1: 'Cooling', 2: 'Dehumidifying', 3: 'Heating', 4: 'Fan', 5: 'Idle', 6: 'Waiting to cool', 7: 'Waiting to heat', 8: 'Backup heat' };
+  const RUN = { 1: 'Cooling', 2: 'Dehumidifying', 3: 'Heating', 4: 'Fan', 5: 'Idle', 6: 'Waiting to cool', 7: 'Waiting to heat', 8: 'Backup heat', 9: 'Dehumidifier running' };
   const FEATURES = [
     { group: 'Controls', items: [
-      ['fan', 'Circulate Air', 'Fan for Daikin’s circulate air: On = always on, Off = automatic. Hold it in Apple Home for low, medium or high speed (needs the Daikin cloud). A circulate schedule set in the Daikin app shows as On.', true, false],
+      ['fan', 'Circulate Air', 'Fan for Daikin’s circulate air: On = always on, Off = automatic. Hold it in Apple Home for low, medium or high speed (needs the Daikin cloud). A circulate schedule set in the Daikin app shows as On. Off unless you turn it on.', false, false],
       ['emergencyHeatSwitch', 'Emergency heat', 'A switch for emergency heat (backup heat strips only, heat pump off). On selects Emergency Heat; off returns to the mode you had before. Shown only on heat pumps with backup heat.', true, false],
       ['separateTiles', 'Separate tiles', 'Off: Circulate Air, One Clean and Emergency Heat sit inside the thermostat, and its small tile counts them (“2 On • 2 Off”). In Apple Home you can split them any time: thermostat settings → Show as Separate Tiles. On: each is its own accessory from the start, the thermostat tile shows the temperature. You can turn this on before or after adding the bridge to Apple Home; switching it later makes them new accessories, so their favorites and automations need setting again. Tip: Apple Home puts new accessories in the bridge’s room, so put the bridge (any Daikin accessory → Settings → Bridge) in the thermostat’s room first.', false, false],
     ] },
@@ -372,21 +402,31 @@
    * Daikin's server more often. A page left open goes back to the normal readings by itself.
    */
   const IDLE = 5 * 60000;
+  const ICON_LOCAL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5 8 3l5.5 4.5"/><path d="M4 6.8V13h8V6.8"/></svg>';
+  const ICON_CLOUD = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 12.2h6.6a2.6 2.6 0 0 0 .5-5.15A3.9 3.9 0 0 0 4.2 7.3a2.5 2.5 0 0 0 .4 4.9z"/></svg>';
+  /** How often the page asks for new values, and how often the plugin reads Daikin's server. */
+  const PAGE_MS = 10000, CLOUD_LIVE_MS = 10000, CLOUD_SLOW_MS = 180000;
+  let loadedAt = Date.now();
   let usedAt = Date.now();
   const watching = () => !document.hidden && Date.now() - usedAt < IDLE;
   function watchPage() {
     const soon = () => { loadStatus(); setTimeout(loadStatus, 3000); }; // the second one brings what the first one asked for
-    let sx, sy, beat = 0;
+    let sx, sy;
     const used = (e) => {
       // Browsers repeat a move when the page changes under a resting pointer: that is nobody.
       if (e.type === 'pointermove') { if (e.screenX === sx && e.screenY === sy) return; const first = sx === undefined; sx = e.screenX; sy = e.screenY; if (first) return; }
       const back = !watching();
       usedAt = Date.now();
-      if (back) soon();
+      if (back) { soon(); renderNow(); }
     };
     for (const n of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(n, used, { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { usedAt = Date.now(); soon(); } });
-    setInterval(() => { if (watching() || ++beat % 3 === 0) loadStatus(); }, 10000);
+    // The page asks every 10 s whether or not it is in use: that costs Daikin nothing. Only the "in use" flag,
+    // sent with it, makes the plugin read Daikin's server faster.
+    setInterval(() => {
+      loadStatus();
+    }, PAGE_MS);
+    setInterval(tickCountdowns, 1000);
     setTimeout(loadStatus, 3000);
   }
 
@@ -394,7 +434,51 @@
     const was = JSON.stringify([st.status, st.offline]), first = homeFirst();
     if (VIEW) await homebridge.request('/status', { watching: watching() }).then((s) => { st.status = s; st.offline = false; }, () => { st.offline = true; });
     else st.status = await homebridge.request('/status', { watching: watching() }).catch(() => []);
+    loadedAt = Date.now();
     if (was !== JSON.stringify([st.status, st.offline])) (st.history && first === homeFirst() ? renderNow : render)();
+    tickCountdowns();
+  }
+
+  /**
+   * A value in the top bar that is wider than its box ("Dehumidifier running" in a narrow window) gets smaller
+   * letters until it fits. Values that fit are not touched, and the box keeps its size: the line height is fixed.
+   */
+  function fitNow() {
+    for (const v of document.querySelectorAll('.dh .now .fact-v')) {
+      v.style.fontSize = '';
+      if (v.scrollWidth <= v.clientWidth || !v.clientWidth) continue;
+      // Step down until it fits: small letters are spaced wider, so the width does not shrink in proportion.
+      for (let size = parseFloat(getComputedStyle(v).fontSize); size > 10 && v.scrollWidth > v.clientWidth; ) v.style.fontSize = `${(size -= 0.5)}px`;
+    }
+  }
+
+  addEventListener('resize', () => requestAnimationFrame(fitNow)); // the boxes change width with the window
+
+  /** The countdowns in the top bar: seconds to the page's next reading, and to the plugin's next reading of Daikin. */
+  function tickCountdowns() {
+    const now = Date.now(), left = (ms) => Math.max(0, Math.ceil(ms / 1000));
+    const mmss = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec} s`);
+    for (const e of document.querySelectorAll('.cd-local')) {
+      if (e.dataset.ok === '0') { e.textContent = 'lost'; continue; }
+      // A new local value shows at the first refresh of this page after the plugin's next reading of the thermostat.
+      // (Without the plugin's times: at this page's next refresh.)
+      let next = loadedAt + PAGE_MS;
+      const due = +e.dataset.at && +e.dataset.every ? +e.dataset.at + +e.dataset.every : 0;
+      if (due > next && due - now < 120000) next += Math.ceil((due - next) / PAGE_MS) * PAGE_MS;
+      e.textContent = mmss(left(next - now));
+    }
+    for (const e of document.querySelectorAll('.cd-cloud')) {
+      const at = +e.dataset.at;
+      if (e.dataset.ok === '0') { e.textContent = 'lost'; continue; }
+      if (!at) { e.textContent = ''; continue; }
+      // The plugin says how often it reads Daikin right now. (Without that: 10 s while this page is in use, else 3 min.)
+      // A new value from Daikin shows at the first refresh of this page after that reading, as for Local: counting
+      // to the reading itself would stand at zero until this page asks again.
+      const due = at + (+e.dataset.every || (watching() ? CLOUD_LIVE_MS : CLOUD_SLOW_MS));
+      let next = loadedAt + PAGE_MS;
+      if (due > next) next += Math.ceil((due - next) / PAGE_MS) * PAGE_MS;
+      e.textContent = mmss(left(next - now));
+    }
   }
 
   const days = (n) => n === undefined ? '' : n >= 60 ? `${Math.round(n / 30.4)} months` : `${n} days`;
@@ -444,7 +528,7 @@
     }).join('');
   }
 
-  const STATES = { 1: ['Cooling', 'var(--coolT)'], 2: ['Dehumidifying', 'var(--dryT)'], 3: ['Heating', 'var(--heatT)'], 4: ['Fan only', '#8e8e93'], 5: ['Idle', ''], 6: ['Waiting to cool', ''], 7: ['Waiting to heat', ''], 8: ['Backup heat', 'var(--bad2)'] };
+  const STATES = { 1: ['Cooling', 'var(--coolT)'], 2: ['Dehumidifying', 'var(--dryT)'], 3: ['Heating', 'var(--heatT)'], 4: ['Fan only', '#8e8e93'], 5: ['Idle', ''], 6: ['Waiting to cool', ''], 7: ['Waiting to heat', ''], 8: ['Backup heat', 'var(--bad2)'], 9: ['Dehumidifier running', 'var(--dryT)'] };
   const UNV = ' <span class="chip warn" title="Counted from the watts Daikin reports. Not checked against a meter or Daikin’s own report yet.">Not verified yet</span>';
   const tile = (label, value, sub, color, subColor) => `<div class="tile"><div class="muted small">${label}</div><div class="tile-v" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div><div class="${subColor ? 'small' : 'muted small'}"${subColor ? ` style="color:${subColor}"` : ''}>${sub ? esc(sub) : '&nbsp;'}</div></div>`;
   /** Airflow against what the outdoor unit asks for. Normal, low and very low are grades I to III of ANSI/RESNET/ACCA 310-2020; red only when Daikin's own fault says so. */
@@ -576,7 +660,7 @@
     render();
   }
 
-  function useLocalOnly() { cfg.localOnly = true; st.editAccount = false; render(); }
+  async function useLocalOnly() { cfg.localOnly = true; st.editAccount = false; await save(); render(); }
   async function signOut() {
     delete cfg.email; delete cfg.password; st.cloud = null; st.editAccount = true; await save(); render();
   }
@@ -647,7 +731,8 @@
   function featuresHtml() {
     const hasCloud = !!cfg.email;
     return FEATURES.map((g) => `<div class="group-title">${g.group}</div><div class="rows">` + g.items.map(([key, title, desc, def, needsCloud]) => {
-      const on = cfg.features[key] ?? def;
+      // Circulate Air was on by default before 0.4.5: where its tile still exists, the switch shows it as on.
+      const on = cfg.features[key] ?? (key === 'fan' && (st.status || []).some((d) => d.fanTile) ? true : def);
       const disabled = needsCloud && !hasCloud;
       return `<div class="toggle-row"><div class="grow"><b>${title}</b><div class="muted small">${desc}${disabled ? ' <i>Needs a Daikin account.</i>' : ''}</div></div>
         <label class="switch"><input type="checkbox" data-feature="${key}" ${on && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span></span></label></div>`;
@@ -760,7 +845,7 @@
     const rp = share(g.inR, g.rk), ap = share(g.clean, g.aqk), first = sto.set[0]?.[0];
     const h0 = sto.hours?.[0]?.h, h1 = sto.hours?.[sto.hours.length - 1]?.h, oneDay = (st.hv ?? tabView(1)).kind === 'day' && h0 !== undefined && dayStart(h0) === dayStart(h1);
     const when = (t) => hour || oneDay || dayStart(t) === dayStart(Date.now()) ? hm(t) : roll ? `yesterday ${hm(t)}` : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
-    const ICON = { temp: 'M8 1.6a2 2 0 0 0-2 2v5.1a3.4 3.4 0 1 0 4 0V3.6a2 2 0 0 0-2-2Z', range: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm3 4.9-3.7 4-2.3-2.2',
+    const ICON = { temp: 'M8 1.6a2 2 0 0 0-2 2v5.1a3.4 3.4 0 1 0 4 0V3.6a2 2 0 0 0-2-2Z',
       cool: 'M8 1.5v13M2.4 4.7l11.2 6.6M13.6 4.7 2.4 11.3M6.3 2.6 8 4.2l1.7-1.6M6.3 13.4 8 11.8l1.7 1.6', heat: 'M8 1.6c.5 2.7 4 4.2 4 7.6a4 4 0 0 1-8 0c0-1.6.8-2.6 1.6-3.4.2 1.2.8 1.7 1.3 1.8C6.600 5.500 6.900 3.200 8 1.600Z',
       air: 'M1.8 6h7.400a1.900 1.900 0 1 0-1.900-1.900M1.800 9h10.300a1.900 1.900 0 1 1-1.900 1.900M1.800 12h4.800' };
     const big = (s) => String(s).replace(/ ?(min|h|%)(?= |$)/g, '<small>$1</small>');
@@ -1242,8 +1327,11 @@
           <div class="muted small" style="margin-bottom:6px">Leave thermostats out of Apple Home, for example another home on the same Daikin account. Name, IP address or MAC address, separated by commas.</div>
           <input id="dh-ignore" class="form-control" placeholder="Cabin, 192.168.1.60" value="${esc((cfg.ignore || []).join(', '))}"></div>
         <div class="field"><label for="dh-gap">Minimum Auto gap</label>
-          <div class="muted small" style="margin-bottom:6px">Smallest difference between heat and cool in Auto. The thermostat accepts 3–5°F. Set through the Local API, or the Daikin cloud if the Local API is off.</div>
-          <select id="dh-gap" class="form-control" style="max-width:220px"><option value="">Keep the thermostat's setting</option>${[3, 4, 5].map((g) => `<option value="${g}" ${cfg.autoGapF === g ? 'selected' : ''}>${g}°F${g === 5 ? ' (Daikin default)' : ''}</option>`).join('')}</select></div>
+          <div class="muted small" style="margin-bottom:6px">Smallest difference allowed between heat and cool in Auto. The plugin starts with what your thermostat has. Pick a value and the plugin sets it on the thermostat. For other values (2 to 9°F), set it in the Daikin app under humidity → overcool to dehumidify: the plugin follows it.</div>
+          <select id="dh-gap" class="form-control" style="max-width:220px"><option value="">Keep the thermostat's setting</option>${[3, 4, 5].map((g) => `<option value="${g}" ${cfg.autoGapF === g ? 'selected' : ''}>${g}°F</option>`).join('')}</select></div>
+        <div class="field"><label for="dh-hgap">Humidity gap</label>
+          <div class="muted small" style="margin-bottom:6px">Distance kept between the humidify and dehumidify targets when you move the humidity slider in Apple Home. The plugin starts with the smallest distance your thermostat reports. The Daikin app always keeps 10% and has no setting for this; here you can choose. A value below what your thermostat accepts is not used, and moving the humidity bar in the Daikin app may put the distance back to 10%.</div>
+          <select id="dh-hgap" class="form-control" style="max-width:220px"><option value="">Read from the thermostat</option>${[5, 10].map((g) => `<option value="${g}" ${cfg.humidityGap === g ? 'selected' : ''}>${g}%${g === 10 ? ' (same as the Daikin app)' : ''}</option>`).join('')}</select></div>
         <div class="field"><label for="dh-poll">Local refresh</label>
           <select id="dh-poll" class="form-control" style="max-width:220px">${[5, 10, 15, 30, 60].map((s) => `<option value="${s}" ${(cfg.localPollSeconds ?? 10) === s ? 'selected' : ''}>Every ${s} seconds${s === 10 ? ' (recommended)' : ''}</option>`).join('')}</select></div>
         <div class="field"><label for="dh-keep">Keep history for</label>
@@ -1267,7 +1355,7 @@
     if (y?.outdoorWatts === undefined) return '';
     const o = Math.round(y.outdoorWatts), i = y.indoorWatts === undefined ? null : Math.round(y.indoorWatts), W = (n) => `${n.toLocaleString()} W`;
     const off = !o && !i;
-    return `<div class="fact" title="Reported by Daikin, not checked against a meter yet. The outdoor unit may read about 250 W too high at low speed."><div class="fact-n">Power <span class="chip warn" style="font-size:.72em;padding:1px 6px">Not verified</span></div><div class="fact-v">${off ? 'Off' : `${(o + (i || 0)).toLocaleString()} <small>W</small>`}</div><div class="fact-s">${off ? '' : `Outdoor ${W(o)}<br>Indoor ${i === null ? '–' : W(i)}`}</div></div>`;
+    return `<div class="fact cloud" title="Reported by Daikin, not checked against a meter yet. The outdoor unit may read about 250 W too high at low speed."><div class="fact-n">Power <span class="chip warn" style="font-size:.72em;padding:1px 6px">Not verified</span></div><div class="fact-v">${off ? 'Off' : `${(o + (i || 0)).toLocaleString()} <small>W</small>`}</div><div class="fact-s">${off ? '' : `Outdoor ${W(o)}<br>Indoor ${i === null ? '–' : W(i)}`}</div></div>`;
   }
 
   /** The top bar: what is happening now, one panel per thermostat. */
@@ -1280,7 +1368,8 @@
     return list.map((d) => {
       const r = d.now || {}, flow = flowOf(d), s = STATES[r.run], air = Math.max(r.pl ?? -1, r.vl ?? -1);
       const why = air > 0 ? AIRWHY[`${r.pl ? 'p' : ''}${r.vl ? 'v' : ''}`] : '';
-      const f = (name, value, note, color) => `<div class="fact"><div class="fact-n">${name}</div><div class="fact-v${String(value).length > 9 ? ' long' : ''}"${color ? ` style="color:${color}"` : ''}>${esc(value)}</div><div class="fact-s">${esc(note || '')}</div></div>`;
+      // srv 'cloud': the value is from Daikin's server and belongs to the Cloud group. Colors are the same in both groups.
+      const f = (name, value, note, color, srv) => `<div class="fact${srv === 'cloud' ? ' cloud' : ''}"><div class="fact-n">${name}</div><div class="fact-v${String(value).length > 9 ? ' long' : ''}"${color ? ` style="color:${color}"` : ''}>${esc(value)}</div><div class="fact-s">${esc(note || '')}</div></div>`;
       const set = r.md === 3 ? `${Math.round(F(r.hs))}–${fT(r.cs)}` : r.md === 1 || r.md === 4 ? fT(r.hs) : r.md === 2 ? fT(r.cs) : 'Off';
       const mode = [r.md ? MODES[r.md] : '', r.aw ? 'Away' : '', r.sc ? ['', 'following the schedule', 'schedule on hold'][r.sc] : ''].filter(Boolean).join(', ');
       // Daikin often reports 0 demand while the compressor runs, and its numbers are older than the thermostat's own state:
@@ -1291,14 +1380,27 @@
         r.it === undefined ? '' : f('Inside', fT(r.it), pct(r.ih)),
         r.md === undefined ? '' : f('Set to', set, mode),
         s ? f('System', s[0], run, s[1]) : '',
-        r.ot === undefined ? '' : f('Outside', fT(r.ot), pct(r.oh)),
-        air < 0 ? '' : f('Inside air', LEVEL[Math.min(3, air)], r.oc ? 'One Clean is running' : why || [r.pv === undefined ? '' : `Particles ${r.pv}`, r.vv === undefined ? '' : `Chemicals ${r.vv}`].filter(Boolean).join('\n'), air ? 'var(--warn)' : 'var(--cleanT)').replace('\n', '<br>').replace('<div class="fact">', '<div class="fact" title="The numbers are the air sensor’s own readings on Daikin’s scale. They have no unit and can’t be compared with other air monitors.">'),
-        !flow ? '' : `<div class="fact" title="${FLOWHELP}"><div class="fact-n">Airflow, CFM</div><div class="fact-v">${flow.value}</div><div class="fact-s">${flow.note}</div></div>`,
+        r.ot === undefined ? '' : f('Outside', fT(r.ot), pct(r.oh), '', 'cloud'),
+        air < 0 && !r.ac ? '' : f('Inside air', r.ac ? 'Calibrating' : LEVEL[Math.min(3, air)], r.ac ? 'The air sensor is still learning what is normal in this home' : r.oc ? 'One Clean is running' : why || [r.pv === undefined ? '' : `Particles ${r.pv}`, r.vv === undefined ? '' : `Chemicals ${r.vv}`].filter(Boolean).join('\n'), r.ac ? '' : air ? 'var(--warn)' : 'var(--cleanT)', 'cloud').replace('\n', '<br>').replace('<div class="fact">', '<div class="fact" title="The numbers are the air sensor’s own readings on Daikin’s scale. They have no unit and can’t be compared with other air monitors.">'),
+        !flow ? '' : `<div class="fact cloud" title="${FLOWHELP}"><div class="fact-n">Airflow, CFM</div><div class="fact-v">${flow.value}</div><div class="fact-s">${flow.note}</div></div>`,
         powerHtml(d.system),
       ].filter(Boolean);
-      return `<div class="nowrow" style="--n:${cells.length}"><div class="section-head now-head"><h3 class="grow">${esc(d.name)}</h3><span class="muted small">${VIEW ? 'Updated' : 'Last change'} ${esc(hm(d.updatedAt))}</span>${faultNote(d)}</div>
+      // Two cards: the thermostat's own values (Local) and Daikin's server (Cloud), each with its countdown tab.
+      const isCloud = (c) => /^<div class="fact cloud"/.test(c);
+      const localCells = cells.filter((c) => !isCloud(c)), cloudCells = cells.filter(isCloud);
+      const split = localCells.length > 0 && cloudCells.length > 0;
+      // While its connection works the house is green and the cloud blue; each takes the chart's "lost" color when it does not.
+      const cdLocal = `<span class="gi ${d.local === false ? 'lostl' : 'on'}">${ICON_LOCAL}</span>Local <b class="cd-local" data-at="${d.localAt || 0}" data-every="${d.localEvery || 0}" data-ok="${d.local === false ? 0 : 1}"></b>`;
+      const cdCloud = `<span class="gi ${d.cloud === false ? 'lostc' : 'onc'}">${ICON_CLOUD}</span>Cloud <b class="cd-cloud" data-at="${d.cloudAt || 0}" data-every="${d.cloudEvery || 0}" data-ok="${d.cloud === false ? 0 : 1}"></b>`;
+      const TIP_LOCAL = `Values from the thermostat on your network (Local). Read every ${Math.round((d.localEvery || PAGE_MS) / 1000)} seconds. The number counts down to the next update on this page.`;
+      const TIP_CLOUD = 'Values from Daikin’s server (Cloud). Read every 10 seconds while the page is in use, for up to one hour a day; every 3 minutes otherwise, and every minute while the Local connection is lost. The number counts down to the next update.';
+      const card = (list, tip, cd, start) => `<div class="grp" style="--n:${list.length}"><span class="gtab" title="${tip}">${cd}</span><div class="facts${list.length > 6 ? ' four' : ''}" style="--n:${list.length}">${(start ? [list[0].replace(/^<div class="fact cloud"/, '<div class="fact cloud gstart"'), ...list.slice(1)] : list).join('')}</div></div>`;
+      const body = split
+        ? `<div class="hpanel now split" style="--n:${cells.length}">${card(localCells, TIP_LOCAL, cdLocal, false)}${card(cloudCells, TIP_CLOUD, cdCloud, true)}</div>`
+        : `<div class="hpanel now"><div class="facts${cells.length > 6 ? ' four' : ''}">${cells.join('')}</div></div>`;
+      return `<div class="nowrow${split ? ' splitrow' : ''}" style="--n:${cells.length}"><div class="section-head now-head"><h3 class="grow">${esc(d.name)}</h3><span class="muted small">${VIEW ? 'Updated' : 'Last change'} ${esc(hm(d.updatedAt))}</span>${faultNote(d)}</div>
         ${d.local && (d.cloud || !cfg.email) ? '' : connLineHtml([d])}
-        <div class="hpanel now"><div class="facts${cells.length > 6 ? ' four' : ''}">${cells.join('')}</div></div></div>`;
+        ${body}</div>`;
     }).join('');
   }
 
@@ -1307,6 +1409,7 @@
     const a = document.getElementById('dh-now'), b = document.getElementById('dh-sys');
     if (!a || !b) return render();
     a.innerHTML = nowHtml();
+    tickCountdowns();
     const open = [...b.querySelectorAll('details')].map((x) => x.open);
     b.innerHTML = systemHtml();
     document.getElementById('dh-sysnote').innerHTML = sysNote();
@@ -1397,6 +1500,8 @@
   }
 
   function bind() {
+    tickCountdowns(); // every redraw writes the countdowns empty: fill them at once, not at the next second
+    fitNow();
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     on('dh-signin', signIn);
     on('dh-skip', useLocalOnly);
@@ -1427,6 +1532,7 @@
     const ign = document.getElementById('dh-ignore'); if (ign) ign.onchange = () => { const list = ign.value.split(',').map((s) => s.trim()).filter(Boolean); if (list.length) cfg.ignore = list; else delete cfg.ignore; save(); };
     document.querySelectorAll('[data-remove]').forEach((el) => el.onclick = () => { cfg.devices.splice(+el.dataset.remove, 1); if (!cfg.devices.length) delete cfg.devices; save(); render(); scan(); });
     const gap = document.getElementById('dh-gap'); if (gap) gap.onchange = () => { if (gap.value) cfg.autoGapF = +gap.value; else delete cfg.autoGapF; applyFeature(); setTimeout(loadStatus, 8000); };
+    const hgap = document.getElementById('dh-hgap'); if (hgap) hgap.onchange = () => { if (hgap.value) cfg.humidityGap = +hgap.value; else delete cfg.humidityGap; applyFeature(); };
     const poll = document.getElementById('dh-poll'); if (poll) poll.onchange = () => { cfg.localPollSeconds = +poll.value; save(); };
     const keep = document.getElementById('dh-keep'); if (keep) keep.onchange = () => { cfg.historyDays = +keep.value; st.advOpen = true; applyFeature(); };
     const setPush = (o) => { cfg.historyPush = { ...(cfg.historyPush || {}), ...o }; st.pushNote = ''; st.advOpen = true; applyFeature(); };

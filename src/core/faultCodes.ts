@@ -34,6 +34,26 @@ const SHEET_NAME: Record<string, string> = {
  * Look up a code in Daikin's table. The cloud stores codes as decimal numbers; Daikin's table is in hex
  * (180 → B4). Only an entry listed for the reporting unit's kind is used, never a guess across units.
  */
+/** As in the Daikin app, only a critical fault raises an alert. A minor one is shown, but nobody is alerted. */
+export const raisesAlert = (faults: { level: 'critical' | 'minor' }[]): boolean =>
+  faults.some((f) => f.level === 'critical');
+
+/**
+ * Entries in Daikin's stored fault list that are newer than the last one already reported. A critical one raises
+ * the alert (the newest of them); minor ones are only reported. Daikin's level is 1 for minor and 2 for critical;
+ * without a level the fault table decides, and an unknown fault counts as a real one. The outdoor unit's code 96
+ * is no fault, as for active faults.
+ */
+export function newStoredFaults<
+  T extends { at: number; code: number; level?: number; unit?: string; info?: { status?: string } },
+>(faults: T[], seen: number): { alert?: T; minor: T[] } {
+  const fresh = faults
+    .filter((f) => f.at > seen && !(f.code === 96 && f.unit === 'Outdoor unit'))
+    .sort((a, b) => b.at - a.at);
+  const isMinor = (f: T): boolean => (f.level === undefined ? f.info?.status === 'minor' : f.level === 1);
+  return { alert: fresh.find((f) => !isMinor(f)), minor: fresh.filter(isMinor) };
+}
+
 export function describeFault(code: number, unit?: string): FaultInfo | undefined {
   if (!Number.isInteger(code) || code < 1 || code > 254 || !unit) return undefined;
   const hex = code.toString(16).toUpperCase().padStart(2, '0');

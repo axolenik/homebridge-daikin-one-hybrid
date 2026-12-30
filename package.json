@@ -1,7 +1,7 @@
 {
   "name": "homebridge-daikin-one-hybrid",
   "displayName": "Daikin ONE Hybrid",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Control Daikin ONE touch and ONE+ thermostats in Apple Home (HomeKit): local control, Daikin cloud extras, automatic failover, air quality and history. Unofficial.",
   "author": "axolenik",
   "homepage": "https://axolenik.github.io/homebridge-daikin-one-hybrid/",
@@ -52,7 +52,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.json",
     "build:test": "rm -rf build-test && tsc -p tsconfig.test.json",
-    "test": "npm run build:test && node --test build-test/test/*.test.js",
+    "test": "npm run build:test && node --test --test-timeout=60000 build-test/test/*.test.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "npm run typecheck && eslint src --max-warnings=0",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

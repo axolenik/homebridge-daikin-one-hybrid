@@ -52,6 +52,7 @@ test('feature defaults: everything on except No Response on cloud items, state s
     cloudNoResponse,
     stateSensors,
     separateTiles,
+    fan,
     filterResetSwitch,
     awaySwitch,
     scheduleSwitch,
@@ -64,6 +65,7 @@ test('feature defaults: everything on except No Response on cloud items, state s
   assert.ok(!awaySwitch && !scheduleSwitch && !resumeAfterAway); // opt-in
   assert.equal(stateSensors, false); // opt-in: keeps the tile tidy
   assert.equal(separateTiles, false); // opt-in: switching makes new accessories in Apple Home
+  assert.equal(fan, undefined); // Circulate Air: off unless switched on; a tile from an earlier version is kept
   assert.equal(filterResetSwitch, false); // opt-in: an extra tile that restarts the filter timer
   assert.equal(featuresFrom({ features: { separateTiles: true } } as never).separateTiles, true);
   assert.ok(Object.values(rest).every((v) => v === true));
@@ -448,10 +450,13 @@ test('Siri "set it to 72" in Auto moves the range around 72, keeping its width',
     heatSetpoint: F(77),
     coolSetpoint: F(80),
     deadband: 1.7,
+    displayUnits: 'F',
     limits: { heatMin: 10, heatMax: 32.2, coolMin: 12, coolMax: 32 },
   } as unknown as Parameters<typeof autoShift>[0];
   const p = autoShift(core, F(72));
-  assert.ok(Math.abs((p.heat + p.cool) / 2 - F(72)) <= 0.1);
+  // Whole degrees Fahrenheit, as the thermostat shows them: a 3-degree range around 72 is 70-73 or 71-74.
+  assert.ok(Math.abs((p.heat + p.cool) / 2 - F(72)) <= 0.3);
+  for (const c of [p.heat, p.cool]) assert.ok(Math.abs((c * 9) / 5 + 32 - Math.round((c * 9) / 5 + 32)) < 0.1);
   assert.ok(Math.abs(p.cool - p.heat - (F(80) - F(77))) <= 0.1);
   const hi = autoShift(core, 40); // above the limits: stays inside them
   assert.equal(hi.cool, 32);

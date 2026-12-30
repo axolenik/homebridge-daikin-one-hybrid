@@ -13,6 +13,7 @@ export interface HistoryRow {
   pv?: number; // particles level, value
   vl?: number;
   vv?: number; // chemicals (VOC) level, value
+  ac?: 1; // the indoor air sensor is calibrating: its numbers are not reliable yet
   oa?: number;
   op?: number; // outdoor AQI, PM2.5
   fan?: number; // 0 auto, 1 always on, 2 circulate

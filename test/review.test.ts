@@ -206,7 +206,13 @@ test('device: a change that went through the cloud is remembered for the next lo
     assert.equal(box.writes.length, 1);
     sim.down = false;
     await d.control({ heatSetpoint: 22 });
-    assert.deepEqual(sentModes(sim), ['1']);
+    // The mode is still on its way through Daikin, so the temperature follows the same way; had it gone to the
+    // thermostat directly, it would carry the new mode. Either way the old mode (Off) is never sent again.
+    const again = sentModes(sim);
+    assert.ok(again.length === 0 || again.every((m) => m === '1'), `modes sent locally: ${again.join(',')}`);
+    assert.equal(box.writes.length, 2);
+    const second = box.writes[1] as { mode?: number };
+    assert.ok(second.mode === undefined || second.mode === 1);
   } finally {
     d.stop();
     await wait(10);
@@ -340,4 +346,91 @@ test('discovery: a failure half-way through starting is reported and leaves noth
   assert.equal(inner.bonjour, undefined);
   assert.equal(inner.browser, undefined);
   d.stop(); // safe to call
+});
+
+/** Daikin's cloud as it behaves after a change: for a while it still answers with the values from before it. */
+function slowCloud(staleMs: number) {
+  let now: Record<string, unknown> = { ...good(), geofencingAway: false };
+  let before = now;
+  let wroteAt = 0;
+  const box = { reads: 0 };
+  const session = {
+    loginBlockedUntil: 0,
+    data: async () => {
+      box.reads++;
+      return { ...(Date.now() - wroteAt < staleMs ? before : now) };
+    },
+    write: async (_id: string, patch: Record<string, unknown>) => {
+      before = now;
+      now = { ...now, ...patch };
+      wroteAt = Date.now();
+    },
+    devices: async () => [],
+  } as unknown as CloudSession;
+  return { session, box };
+}
+
+test('cloud: a routine reading just after a change does not bring the old values back', async () => {
+  const { session, box } = slowCloud(150);
+  const d = new ThermostatDevice({
+    label: 'x',
+    cloud: { session, deviceId: 'abc', name: 'x' },
+    log: quiet,
+    cloudWriteStaleMs: 150,
+  });
+  try {
+    await d.pollCloud();
+    assert.equal(d.snap.extras.away, false);
+    await d.cloudSet('away', true, false);
+    assert.equal(d.snap.extras.away, true);
+    const reads = box.reads;
+    await d.pollCloud(); // a routine reading lands right after the change: Daikin still answers "not away"
+    assert.equal(d.snap.extras.away, true);
+    assert.equal(box.reads, reads); // and Daikin is not even asked
+    await wait(170);
+    await d.pollCloud(); // after the wait, readings count again
+    assert.equal(box.reads, reads + 1);
+    assert.equal(d.snap.extras.away, true);
+  } finally {
+    d.stop();
+    await wait(200); // let the change's own follow-up reading finish
+  }
+});
+
+test('cloud: a reading that was asked before a change and answers after it is not used', async () => {
+  const state = { away: false, release: () => {} };
+  const session = {
+    loginBlockedUntil: 0,
+    data: async () => {
+      const snapshot = { ...good(), geofencingAway: state.away };
+      await new Promise<void>((r) => (state.release = r)); // the answer is on its way
+      return snapshot;
+    },
+    write: async () => {
+      state.away = true;
+    },
+    devices: async () => [],
+  } as unknown as CloudSession;
+  const d = new ThermostatDevice({
+    label: 'x',
+    cloud: { session, deviceId: 'abc', name: 'x' },
+    log: quiet,
+    cloudWriteStaleMs: 150,
+  });
+  try {
+    const first = d.pollCloud();
+    state.release();
+    await first;
+    assert.equal(d.snap.extras.away, false);
+    const slow = d.pollCloud(); // asked now, answered only after the change below
+    await wait(5);
+    await d.cloudSet('away', true, false);
+    state.release();
+    await slow;
+    assert.equal(d.snap.extras.away, true);
+  } finally {
+    d.stop();
+    await wait(200);
+    state.release();
+  }
 });

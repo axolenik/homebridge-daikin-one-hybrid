@@ -21,6 +21,7 @@ const STATE: Record<number, string> = {
   6: 'waiting to cool',
   7: 'waiting to heat',
   8: 'backup heat',
+  9: 'dehumidifier running',
 };
 const flag = (v: 0 | 1 | undefined): boolean | undefined => (v === undefined ? undefined : v === 1);
 

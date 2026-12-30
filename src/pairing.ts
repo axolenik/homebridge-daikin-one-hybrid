@@ -24,6 +24,15 @@ export interface DeviceStatus {
   running?: number;
   system?: SystemInfo;
   problem?: string;
+  /** Whether the Circulate Air tile exists in Apple Home (the setting is off by default; old tiles are kept). */
+  fanTile?: boolean;
+  /** When Daikin's server was last read, for the page's "next update" countdown. */
+  cloudAt?: number;
+  /** How often Daikin's server is being read right now (ms). */
+  cloudEvery?: number;
+  /** When the thermostat was last read on the home network (ms since 1970), and how often it is read (ms). */
+  localAt?: number;
+  localEvery?: number;
 }
 
 // `devices` and `pairing` were used by the removed "its own device" option; kept only so old files are cleaned up.

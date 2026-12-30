@@ -7,9 +7,7 @@
   "footerDisplay": "Tip: for instant control that also works without internet, update the thermostat's software, then turn on Settings \u2192 Wi-Fi \u2192 Local API \u2192 On.",
   "schema": {
     "type": "object",
-    "required": [
-      "name"
-    ],
+    "required": ["name"],
     "properties": {
       "name": {
         "title": "Name",
@@ -58,13 +56,12 @@
               "type": "string"
             }
           },
-          "required": [
-            "host"
-          ]
+          "required": ["host"]
         }
       },
       "localPollSeconds": {
         "title": "Local refresh (seconds)",
+        "description": "How often the thermostat is read on the home network. A change from Apple Home is built on the last reading: with a long setting, something set at the wall within that time can be put back by it. 10 is recommended.",
         "type": "integer",
         "default": 10,
         "minimum": 5,
@@ -73,12 +70,14 @@
       "autoGapF": {
         "title": "Minimum Auto gap (\u00b0F)",
         "type": "integer",
-        "enum": [
-          3,
-          4,
-          5
-        ],
+        "enum": [3, 4, 5],
         "description": "Smallest difference between heat and cool in Auto. Leave empty to keep the thermostat's setting. Set through the Local API, or the Daikin cloud if the Local API is off."
+      },
+      "humidityGap": {
+        "title": "Humidity gap (%)",
+        "type": "integer",
+        "enum": [5, 10],
+        "description": "Distance kept between the humidify and dehumidify targets when the humidity slider is moved in Apple Home. Leave empty to use the smallest distance the thermostat reports. Never less than that. The Daikin app always keeps 10 and has no setting for it."
       },
       "features": {
         "title": "Extras",
@@ -87,7 +86,7 @@
           "fan": {
             "title": "Circulate Air fan (On / Auto, speed with the cloud)",
             "type": "boolean",
-            "default": true
+            "description": "Off unless you turn it on. A Circulate Air tile made by an earlier version stays until you turn this off."
           },
           "emergencyHeatSwitch": {
             "title": "Emergency heat switch (heat pumps)",
@@ -154,6 +153,12 @@
             "type": "boolean",
             "default": false
           },
+          "cloudNoResponse": {
+            "title": "Show No Response on cloud-only items while the Daikin cloud is not reachable",
+            "description": "Off: Away, Schedule, One Clean, the filter and indoor air quality keep their last value while Daikin's server cannot be reached (indoor air quality with a fault mark). On: they answer No Response instead. Apple Home then shows the whole thermostat as No Response while that lasts, because these items are part of its tile, even though the thermostat itself is still controlled on the home network.",
+            "type": "boolean",
+            "default": false
+          },
           "separateTiles": {
             "title": "Separate tiles for Circulate Air, One Clean and Emergency Heat",
             "description": "Off: they sit inside the thermostat; Apple Home's 'Show as Separate Tiles' can still split them at any time. On: each is its own accessory from the start. Can be set before or after adding the bridge to Apple Home; switching it later makes them new accessories (favorites and automations need setting again). Tip: Apple Home puts new accessories in the bridge's room, so put the bridge (any Daikin accessory \u2192 Settings \u2192 Bridge) in the thermostat's room first.",
@@ -173,15 +178,11 @@
             "oneOf": [
               {
                 "title": "Moderate or worse",
-                "enum": [
-                  1
-                ]
+                "enum": [1]
               },
               {
                 "title": "High or worse",
-                "enum": [
-                  2
-                ]
+                "enum": [2]
               }
             ]
           },
@@ -250,21 +251,15 @@
         "oneOf": [
           {
             "title": "90 days",
-            "enum": [
-              90
-            ]
+            "enum": [90]
           },
           {
             "title": "6 months",
-            "enum": [
-              180
-            ]
+            "enum": [180]
           },
           {
             "title": "1 year",
-            "enum": [
-              365
-            ]
+            "enum": [365]
           }
         ],
         "description": "A shorter time deletes older readings for good."
@@ -311,6 +306,11 @@
             "maximum": 65535
           }
         }
+      },
+      "localOnly": {
+        "title": "Use without a Daikin login",
+        "description": "Set by the settings screen when 'Use without an account (local only)' is chosen. It only tells the screen not to ask for the login again; the plugin runs on the home network alone whenever no login is entered.",
+        "type": "boolean"
       }
     }
   }

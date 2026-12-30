@@ -65,13 +65,23 @@ export interface OneCleanTapResult {
 /**
  * One Clean as an air purifier: Active is on/off, TargetAirPurifierState is Auto/Manual.
  * Off keeps the mode, so on again returns to it: in Auto that means waiting (no run), in Manual a run now.
+ * A tap carries one of the two values, or both when one request set them together.
  */
 export function oneCleanTap(
   now: { mode: 'auto' | 'manual'; armed: boolean; running: boolean },
-  tap: { active: boolean } | { auto: boolean },
+  tap: { active?: boolean; auto?: boolean },
 ): OneCleanTapResult {
   const r: OneCleanTapResult = { mode: now.mode, armed: now.armed, start: false, stop: false };
-  if ('active' in tap) {
+  if (tap.active !== undefined && tap.auto !== undefined) {
+    // Both in one request (a scene, Siri): the end state that was asked for, whatever order they came in. "Off"
+    // with a mode only stops and notes the mode; it never starts a run on the way.
+    const mode = tap.auto ? 'auto' : 'manual';
+    if (!tap.active) return { mode, armed: false, start: false, stop: now.running };
+    return tap.auto
+      ? { mode, armed: true, start: false, stop: false }
+      : { ...r, mode, armed: false, start: !now.running };
+  }
+  if (tap.active !== undefined) {
     if (!tap.active) return { ...r, armed: false, stop: now.running };
     if (now.mode === 'auto') return { ...r, armed: true };
     return { ...r, armed: false, start: !now.running };
@@ -157,3 +167,10 @@ export function markAutoStarted(st: AutoCleanState, now: number): void {
   st.starts += 1;
   st.badSince = undefined;
 }
+
+/**
+ * The particle level Auto may act on. None while the sensor is calibrating: the Daikin app says its numbers are
+ * not reliable then, so Auto waits as it does without a reading.
+ */
+export const particlesForAuto = (aq?: { particlesLevel?: number; calibrating?: boolean }): number | undefined =>
+  aq?.calibrating ? undefined : aq?.particlesLevel;

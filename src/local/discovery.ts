@@ -19,9 +19,29 @@ export const normaliseMac = (mac: string | undefined): string | undefined => {
   return hex.length === 12 ? hex.match(/../g)!.join(':') : undefined;
 };
 
-/** True for a Daikin ONE Local API announcement: _http._tcp with TXT brand=DK and api_ver. */
+/** An IPv4 address of a home network: 10.x, 172.16-31.x, 192.168.x, or link-local 169.254.x. */
+export function isHomeAddress(a: string): boolean {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a);
+  if (!m) return false;
+  const [x, y] = [Number(m[1]), Number(m[2])];
+  if (m.slice(1).some((p) => Number(p) > 255)) return false;
+  return x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 169 && y === 254);
+}
+
+/** A Daikin ONE Local API announcement: _http._tcp with TXT brand=DK and api_ver. */
+export function isAnnouncement(s: Pick<Service, 'host' | 'txt'>): boolean {
+  const txt = (s.txt ?? {}) as Record<string, unknown>;
+  const str = (k: string): string | undefined => {
+    const v = txt[k];
+    return typeof v === 'string' || typeof v === 'number' ? String(v) : Buffer.isBuffer(v) ? v.toString() : undefined;
+  };
+  const isDaikin = (str('brand') ?? '').toUpperCase() === 'DK' || /^daikinone-thermostat-/i.test(s.host ?? '');
+  return isDaikin && str('api_ver') !== undefined;
+}
+
+/** The thermostat an announcement is about, or nothing when it is not one or names no address to reach it at. */
 export function parseService(
-  s: Pick<Service, 'name' | 'host' | 'port' | 'addresses' | 'txt'>,
+  s: Pick<Service, 'name' | 'host' | 'port' | 'addresses' | 'txt'> & { referer?: { address?: string } },
 ): FoundThermostat | undefined {
   const txt = (s.txt ?? {}) as Record<string, unknown>;
   const str = (k: string): string | undefined =>
@@ -30,13 +50,21 @@ export function parseService(
       : Buffer.isBuffer(txt[k])
         ? txt[k].toString()
         : undefined;
-  const isDaikin = (str('brand') ?? '').toUpperCase() === 'DK' || /^daikinone-thermostat-/i.test(s.host ?? '');
-  if (!isDaikin || str('api_ver') === undefined) return undefined;
-  const v4 = (s.addresses ?? []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+  if (!isAnnouncement(s)) return undefined;
+  // A thermostat is on the home network: only an address of a private or link-local network is taken. An
+  // announcement that names any other address (or only a host name) is not a thermostat to ask and control.
+  // An announcement that came without its address record: the address it was sent from is the thermostat's own.
+  const from = s.referer?.address;
+  // A self-assigned 169.254 address is only taken when there is no other.
+  const home = (s.addresses ?? []).filter((a) => isHomeAddress(a));
+  const self = (a: string): boolean => a.startsWith('169.254.');
+  const sender = from && isHomeAddress(from) ? from : undefined;
+  const v4 = home.find((a) => !self(a)) ?? (sender && !self(sender) ? sender : undefined) ?? home[0] ?? sender;
+  if (!v4) return undefined;
   return {
     mac: normaliseMac(str('mac')),
     name: s.name,
-    host: v4 ?? s.host,
+    host: v4,
     hostname: s.host,
     port: s.port || 80,
     model: str('model'),
@@ -47,12 +75,14 @@ export function parseService(
 
 /**
  * Continuous mDNS browser. Emits 'found' for every (re)announcement, so IP changes heal themselves.
- * Events: 'found' (FoundThermostat), 'problem' (Error: the network search could not start or stopped).
+ * Events: 'found' (FoundThermostat), 'problem' (Error: the network search could not start or stopped),
+ * 'unusable' (name: a thermostat announced itself without an address of the home network).
  */
 export class ThermostatDiscovery extends EventEmitter {
   private bonjour?: Bonjour;
   private browser?: Browser;
   readonly found = new Map<string, FoundThermostat>(); // key: mac or host
+  private readonly unusable = new Set<string>();
 
   start(): void {
     if (this.bonjour) return;
@@ -104,7 +134,14 @@ export class ThermostatDiscovery extends EventEmitter {
 
   private handle(svc: Service): void {
     const t = parseService(svc);
-    if (!t) return;
+    if (!t) {
+      // A thermostat's announcement that cannot be used is said once, not dropped in silence.
+      if (isAnnouncement(svc) && !this.unusable.has(svc.name)) {
+        this.unusable.add(svc.name);
+        this.emit('unusable', svc.name);
+      }
+      return;
+    }
     this.found.set(t.mac ?? t.host, t);
     this.emit('found', t);
   }

@@ -20,6 +20,8 @@ export const enum Running {
   WaitingCool = 6,
   WaitingHeat = 7,
   AuxHeat = 8,
+  /** A separate dehumidifier is running (cloud only); the heat pump itself is not. */
+  Dehumidifier = 9,
 }
 
 /** 0 auto, 1 always on, 2 circulate on schedule. */
@@ -65,6 +67,8 @@ export interface AirQuality {
   vocLevel?: number;
   voc?: number;
   score?: number; // aqIndoorValue
+  /** Indoor only: the sensor is still learning its baseline, so its numbers are not reliable yet. */
+  calibrating?: boolean;
   aqi?: number; // outdoor: US AQI
   pm25?: number; // outdoor only, µg/m³
   ozone?: number; // outdoor only, ppb

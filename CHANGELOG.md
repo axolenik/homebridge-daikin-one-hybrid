@@ -1,5 +1,115 @@
 # Changelog
 
+## 0.4.5 (2026-12-30)
+Asked for in the Homebridge review:
+- A thermostat that only uses the cloud, when Daikin's list of thermostats cannot be read at start, now answers
+  "No Response" for reading and for writing until the list is there. Before, Apple Home was given the values saved
+  before the restart, and a change was reported as done although it was sent nowhere. The list is asked again after
+  30 seconds, 1 minute and 2 minutes, then every 5 minutes (before, only every 5 minutes).
+  When the sign-in has to be renewed first and there is still no connection, the next try comes as soon as the
+  sign-in's own wait (1, 2, then 4 minutes) is over.
+- Circulate Air and Emergency Heat answer "No Response" until the thermostat's first reading. Before, they showed
+  their saved state and took a change that went nowhere.
+- While there is no reading of a thermostat at all (at a start, or after 10 minutes without any connection), its
+  Daikin-only items answer "No Response" as well: Away, Schedule, One Clean, the filter, indoor air quality, System
+  Problem, the humidity target and the Circulate Air speed. Before, they showed the saved value beside a thermostat
+  on "No Response".
+- The same now holds for every saved accessory (thermostat, separate tiles, Outdoor) in the seconds between
+  Homebridge starting and the plugin having set its thermostat up. So right after each restart the Daikin tiles can
+  show "No Response" for a few seconds, longer without a network.
+- A change made while there is no reading at all (mode, temperature, Circulate Air, Emergency Heat, fan speed) fails
+  with "No Response". Before, a new temperature could be taken silently.
+- A value that was refused with "No Response" is announced to Apple Home as soon as it can be read again, also when
+  it did not change. Before, Apple Home could keep showing Off, 0 degrees or 0 % until the value next changed.
+
+Apple Home:
+- Away: a new temperature now ends Daikin's Away, on both connections, as in the Daikin app and on the thermostat
+  itself. The end you did not change comes from the saved Home temperature, never from the Away one. Before, the
+  Away temperature could be saved as the Home one.
+- Away: a mode or Circulate Air change alone during Away is sent through Daikin and leaves Away on. Switching Away
+  off always clears a hold. "Return to the schedule" only switches the schedule on if it was on before Away.
+- Scenes and Siri: a mode and a temperature in one request work in either order, and "temperature + Away on" ends
+  with Away on. "Set it to 72" in Auto is sent in the thermostat's own steps (whole °F or half °C).
+- After a change, the tile is drawn again from what the thermostat has, so a value that was cut to the allowed range
+  no longer shows as asked. A command that needs nothing sent fails with "No Response" when there is no fresh reading.
+- A change is no longer undone when the connection switches right after it: what was sent on the home network is
+  also remembered for the cloud side, an older cloud reading that arrives late is dropped, and no cloud reading is
+  taken in the 15 seconds after a change through Daikin.
+- A thermostat on the cloud alone takes a fresh reading first when its last one is older than 10 seconds, so a change
+  made in the Daikin app or at the wall since then is not put back.
+- Changing the display units from Apple Home is refused as read-only (the units follow the thermostat). Before it
+  was reported as done and nothing was sent.
+- Emergency Heat switched on while the system was Off returns to Off when switched off, not to the last mode used.
+- One Clean: a tap that Daikin does not take no longer changes or saves the Auto setting, and a tap fails with
+  "No Response" before Daikin's first answer or while it cannot be reached. Two values in one request (a scene) are
+  applied as one end state.
+- One Clean Auto waits while the air sensor is calibrating, and the page says "Calibrating".
+- System Problem is raised only for a critical fault, as in the Daikin app. A minor fault stays in the log and on
+  the page. The outdoor unit's code 96 and units that are not there are not counted as faults.
+- A separate dehumidifier at work shows as Idle in Apple Home (it is not the air conditioner) and as "Dehumidifier
+  running" on the page, drawn on History's Dehumidify row.
+- Indoor or outdoor air quality shows "Unknown" with a fault mark when Daikin's reading has none, instead of the
+  last level. An Outdoor temperature or humidity tile whose value is missing answers "No Response". A new Outdoor
+  accessory is made only once Daikin has sent an outdoor value, never with a made-up 0.
+- Indoor air quality, One Clean, the filter and System Problem are taken away when the Daikin login is removed.
+  As separate tiles they answer "No Response" whenever Daikin has not answered.
+- A Circulate Air tile you named "Fan" keeps that name. No more HomeKit warnings in the log when a thermostat is
+  first added.
+
+Start-up and pairing:
+- A thermostat known from before is set up with its remembered address at once, without waiting for the network
+  search.
+- A thermostat on the network is paired with a Daikin account entry by name only when that name is unique on both
+  sides, and as "the only one on each side" only when the account has exactly one. Otherwise they stay separate and
+  the log says how to pair them. A manual address with its name in the Daikin app joins the two.
+- No second copy of a thermostat when the Daikin login is added later, when the Local API is switched on later, or
+  when a thermostat set by host name is then found by the search.
+- A saved thermostat is never removed because of what an answer looks like. A new entry of the Daikin account is
+  added to Apple Home only after its first good reading, so another Daikin product (a mini-split) no longer appears
+  and disappears at each start.
+- "Thermostats to ignore" by IP or MAC address also leaves out the same thermostat's Daikin account entry.
+- A manual address that does not answer is not made into an accessory; it is tried again every minute.
+- The network search takes only announcements with an address of a home network.
+- Wrong kinds of values in a hand-edited config.json (a number for the e-mail, text for a list) are left out with one
+  warning instead of stopping the start. Separate tiles and Outdoor accessories whose thermostat is gone are removed.
+
+Settings:
+- Circulate Air (`features.fan`) is off for new installs. A Circulate Air tile made by an earlier version stays
+  until you switch it off, and the settings screen shows it as on.
+- New: Humidity gap (`humidityGap`), 5 or 10 %: the distance kept between the humidify and dehumidify targets. Not
+  set, the smallest distance the thermostat reports is used (10 when it reports none), and never less than that.
+- Minimum Auto gap is unchanged: not set, the thermostat's own setting is kept. The settings text says where other
+  values (2 to 9 °F) are set in the Daikin app.
+- `features.cloudNoResponse` (off by default) is now in the settings description and the README. With it on,
+  cloud-only items also answer "No Response" before Daikin's first answer after a start.
+- `localOnly`, saved by the settings screen for "Use without an account", is now in the settings description, and
+  that choice is saved at once.
+- Local refresh: the README and settings say that a long setting can put back a change made at the wall; 10 seconds
+  is recommended.
+
+Local page and settings screen:
+- Cloud values are read about every 10 seconds while a page is in use (before, 30). Still at most 360 extra
+  readings a day, back to 3 minutes after 5 minutes without activity.
+- The top of the page is two groups, Local and Cloud, each with a countdown to its next update, or "lost" when that
+  connection is down.
+- A long status in the top bar shrinks to fit its box. Dark mode, keyboard focus and press feedback were tidied.
+
+Daikin sign-in and request rates:
+- A saved sign-in that is still good is used as it is. One that Daikin refuses is renewed first; the password is
+  sent only when that is not possible.
+- Every kind of sign-in failure now has a wait: no connection, 1 minute doubling to 5; a server error, to 1 hour;
+  "too many requests" or a locked account, 15 minutes doubling to 2 hours; a refused password, 15 minutes doubling
+  to 6 hours as before. Before, only a refused password paused sign-in.
+- The waits are kept in the token file, so a restart or opening the settings screen does not send a refused
+  password again. A successful "Sign in" on the settings screen clears them.
+- When Daikin answers a reading with "too many requests", routine readings wait 3 minutes, doubling up to 1 hour.
+- A thermostat that Daikin refuses (no longer on the account) is left alone for an hour instead of causing a new
+  sign-in at every reading, and does not hold back the others.
+- An e-mail address in an error text from Daikin's server is left out of the log.
+- Redirects from Daikin's server are not followed. Token files of an account that is no longer set are removed.
+- Odd answers are failed readings, not values: an answer without mode, room temperature and set points, and limits
+  that make no sense (the usual range is used instead).
+
 ## 0.4.4 (2026-12-28)
 Fixes asked for in the Homebridge review, and more of the same kind found while testing them:
 - An empty or cut-off answer from the Daikin cloud is now a failed reading. Before, a thermostat that only uses the

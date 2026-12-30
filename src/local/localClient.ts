@@ -1,4 +1,5 @@
 import { CoreState, FanMode, Mode } from '../core/types.js';
+import { USUAL, saneLimits } from '../core/temperature.js';
 
 /** Raw /query/info payload of Local API v1. */
 export interface LocalInfo {
@@ -30,6 +31,8 @@ export interface LocalRoot {
 
 /** After "Too many requests", wait this long before the next request (then it is accepted). */
 export const LOCAL_BUSY_WAIT_MS = 2000;
+/** No request waits longer than this for its turn. */
+const MAX_WAIT_MS = 5000;
 
 export class LocalApiError extends Error {
   constructor(
@@ -115,18 +118,22 @@ export class LocalClient {
 
   /** How long until the thermostat accepts the next request. */
   get waitMs(): number {
-    return Math.max(0, this.nextAllowedAt - Date.now());
+    return Math.min(MAX_WAIT_MS, Math.max(0, this.nextAllowedAt - Date.now()));
   }
 
   private enqueue<T>(fn: () => Promise<T>, isWrite: boolean): Promise<T> {
     const run = async (): Promise<T> => {
-      const wait = this.nextAllowedAt - Date.now();
+      // Never longer than the longest wait the thermostat asks for: a system clock that was set back would
+      // otherwise keep every request waiting for the length of that step.
+      const wait = Math.min(MAX_WAIT_MS, this.nextAllowedAt - Date.now());
       if (wait > 0) await sleep(wait);
       try {
         return await fn();
       } finally {
         // Keep a longer wait set by a "busy" answer.
-        this.nextAllowedAt = Math.max(this.nextAllowedAt, Date.now() + (isWrite ? this.postWriteGapMs : this.minGapMs));
+        const now = Date.now();
+        if (this.nextAllowedAt - now > MAX_WAIT_MS) this.nextAllowedAt = 0; // noted before the clock was set back
+        this.nextAllowedAt = Math.max(this.nextAllowedAt, now + (isWrite ? this.postWriteGapMs : this.minGapMs));
       }
     };
     const p = this.chain.then(run, run);
@@ -183,28 +190,59 @@ export class LocalClient {
 export function isLocalInfo(v: unknown): v is LocalInfo {
   if (!v || typeof v !== 'object') return false;
   const i = v as Record<string, unknown>;
-  return ['mode', 'spaceTemp', 'heatSetpoint', 'coolSetpoint'].every((k) => Number.isFinite(i[k]));
+  // Without these nothing can be shown or sent. The limits and the Auto gap are filled in when they are missing
+  // (see localInfoToCore): a thermostat that never sends one of them must not lose its connection over it.
+  if (!['mode', 'spaceTemp', 'heatSetpoint', 'coolSetpoint'].every((k) => Number.isFinite(i[k]))) return false;
+  // A mode is one of the thermostat's whole numbers: 2.5 or 40 is not a reading.
+  return Number.isInteger(i.mode) && (i.mode as number) >= 0 && (i.mode as number) <= 6;
 }
 
-export function localInfoToCore(i: LocalInfo): CoreState {
+/**
+ * `fill` gives the limits and the Auto gap for values this answer does not carry: the cloud's values for the same
+ * thermostat, or the last ones seen. Without it, Daikin's usual values are used.
+ */
+export function localInfoToCore(i: LocalInfo, fill?: Pick<CoreState, 'limits' | 'deadband'>): CoreState {
+  const num = (v: unknown, other: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : other);
+  const fillGap = fill?.deadband ?? USUAL.gap;
+  const read = num(i.setpointDelta, fillGap);
+  const gap = read > 0 && read <= 10 ? read : fillGap; // 0 or 50 is no gap: the known one stays
   return {
     name: i.name,
     mode: i.mode,
-    availableModes: i.availableModes ?? [0, 1, 2, 3],
+    availableModes: Array.isArray(i.availableModes) ? i.availableModes : [0, 1, 2, 3],
     running: i.state,
     fan: i.fan === 1 || i.fan === 2 ? i.fan : 0,
     indoorTemp: i.spaceTemp,
     indoorHum: typeof i.spaceHum === 'number' && i.spaceHum > 0 && i.spaceHum <= 100 ? i.spaceHum : undefined,
     heatSetpoint: i.heatSetpoint,
     coolSetpoint: i.coolSetpoint,
-    limits: {
-      heatMin: i.heatSetpointMin,
-      heatMax: i.heatSetpointMax,
-      coolMin: i.coolSetpointMin,
-      coolMax: i.coolSetpointMax,
-    },
-    deadband: i.setpointDelta,
+    limits: localLimits(i, fill?.limits, gap),
+    deadband: gap,
     displayUnits: i.tempUnits === 1 ? 'C' : 'F',
+  };
+}
+
+/**
+ * The limits of one answer. A side that is missing or makes no sense (0 on both ends, lower above upper) is taken
+ * from `fill` (the cloud's values, or the last ones seen), and only without that from the usual range.
+ */
+function localLimits(i: LocalInfo, fill: CoreState['limits'] | undefined, gap: number): CoreState['limits'] {
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+  const own = {
+    heatMin: n(i.heatSetpointMin),
+    heatMax: n(i.heatSetpointMax),
+    coolMin: n(i.coolSetpointMin),
+    coolMax: n(i.coolSetpointMax),
+  };
+  const checked = saneLimits(own, gap);
+  const base = fill ? saneLimits(fill, gap) : checked;
+  const heatOk = checked.heatMin === own.heatMin && checked.heatMax === own.heatMax;
+  const coolOk = checked.coolMin === own.coolMin && checked.coolMax === own.coolMax;
+  return {
+    heatMin: heatOk ? own.heatMin : base.heatMin,
+    heatMax: heatOk ? own.heatMax : base.heatMax,
+    coolMin: coolOk ? own.coolMin : base.coolMin,
+    coolMax: coolOk ? own.coolMax : base.coolMax,
   };
 }
 
